@@ -31,6 +31,8 @@ def test_caption_run_stays_the_caption_leaves():
         "signed-out",
         "watchlist",
         "guild",
+        "parental",
+        "parental-save",
     ):
         for leaf in expand(name):
             assert leaf not in LEAVES

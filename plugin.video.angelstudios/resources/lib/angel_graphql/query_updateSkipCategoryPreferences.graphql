@@ -1,0 +1,15 @@
+mutation updateSkipCategoryPreferences(
+  $language: String!
+  $updates: [ParentalControlPreferenceUpdateInput!]!
+  $contentId: String
+) {
+  updateParentalControlPreferences(language: $language, updates: $updates, contentId: $contentId) {
+    id
+    key
+    displayTitle
+    parentId
+    skipped
+    skippedCount
+    totalCount
+  }
+}

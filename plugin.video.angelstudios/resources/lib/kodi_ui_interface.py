@@ -101,6 +101,18 @@ class KodiUIInterface:
         """Play an episode using cached project data (no separate API call)."""
         return self.playback_handler.play_episode(episode_guid, project_slug, content_type, resume)
 
+    def show_parental_controls(self, episode_guid=None, project_name="", title_name=""):
+        """Open Skip and Allow. An episode id limits the list to that episode."""
+        from parental_dialog import open_parental_dialog
+
+        return open_parental_dialog(
+            self,
+            player=False,
+            content_id=episode_guid,
+            project_name=project_name,
+            title_name=title_name,
+        )
+
     def play_video(self, stream_url=None, episode_data=None, manifest_type=None, widevine=None):
         """Play a video stream with optional enhanced metadata"""
         kwargs = {}

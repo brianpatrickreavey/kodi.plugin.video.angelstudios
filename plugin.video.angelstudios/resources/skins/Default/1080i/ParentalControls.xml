@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<window type="dialog">
+    <defaultcontrol>200</defaultcontrol>
+    <coordinates>
+        <left>240</left>
+        <top>100</top>
+        <width>1440</width>
+        <height>880</height>
+    </coordinates>
+    <controls>
+        <control type="image">
+            <left>0</left>
+            <top>0</top>
+            <width>1440</width>
+            <height>880</height>
+            <texture>white.png</texture>
+            <colordiffuse>FF181818</colordiffuse>
+        </control>
+        <control type="label" id="100">
+            <left>40</left>
+            <top>24</top>
+            <width>1360</width>
+            <height>40</height>
+            <font>font14</font>
+            <textcolor>FFFFFFFF</textcolor>
+            <visible>!String.IsEmpty(Window.Property(player))</visible>
+        </control>
+        <control type="label" id="101">
+            <left>40</left>
+            <top>68</top>
+            <width>1360</width>
+            <height>32</height>
+            <font>font12</font>
+            <textcolor>FFCCCCCC</textcolor>
+            <visible>!String.IsEmpty(Window.Property(player))</visible>
+        </control>
+        <control type="label" id="102">
+            <left>40</left>
+            <top>120</top>
+            <width>1360</width>
+            <height>40</height>
+            <font>font13</font>
+            <textcolor>FFFFFFFF</textcolor>
+            <visible>!String.IsEqual(Window.Property(state),ready)</visible>
+        </control>
+        <control type="label" id="103">
+            <left>40</left>
+            <top>168</top>
+            <width>1360</width>
+            <height>80</height>
+            <font>font12</font>
+            <textcolor>FFCCCCCC</textcolor>
+            <wrap>true</wrap>
+            <visible>String.IsEqual(Window.Property(state),error)</visible>
+        </control>
+        <control type="button" id="302">
+            <left>40</left>
+            <top>270</top>
+            <width>280</width>
+            <height>50</height>
+            <label>Try Again</label>
+            <font>font13</font>
+            <textcolor>FFFFFFFF</textcolor>
+            <focusedcolor>FF111111</focusedcolor>
+            <align>center</align>
+            <aligny>center</aligny>
+            <textoffsetx>0</textoffsetx>
+            <pulseonselect>no</pulseonselect>
+            <texturefocus colordiffuse="FFF2F2F2">white.png</texturefocus>
+            <texturenofocus colordiffuse="FF3A3A3A">white.png</texturenofocus>
+            <onup>302</onup>
+            <ondown>401</ondown>
+            <onleft>302</onleft>
+            <onright>401</onright>
+            <visible>String.IsEqual(Window.Property(state),error)</visible>
+        </control>
+        <control type="list" id="200">
+            <left>20</left>
+            <top>120</top>
+            <width>1400</width>
+            <height>560</height>
+            <onup>302</onup>
+            <ondown>400</ondown>
+            <onleft>200</onleft>
+            <onright>200</onright>
+            <visible allowhiddenfocus="true">String.IsEqual(Window.Property(state),ready)</visible>
+            <scrolltime>0</scrolltime>
+            <itemlayout height="56" width="1400">
+                <control type="label">
+                    <left>20</left>
+                    <top>8</top>
+                    <width>1360</width>
+                    <height>40</height>
+                    <font>font13</font>
+                    <textcolor>FFFFFFFF</textcolor>
+                    <label>$INFO[ListItem.Label]</label>
+                </control>
+            </itemlayout>
+            <focusedlayout height="56" width="1400">
+                <control type="image">
+                    <left>0</left>
+                    <top>0</top>
+                    <width>1400</width>
+                    <height>56</height>
+                    <texture>white.png</texture>
+                    <colordiffuse>33FFFFFF</colordiffuse>
+                </control>
+                <control type="label">
+                    <left>20</left>
+                    <top>8</top>
+                    <width>1360</width>
+                    <height>40</height>
+                    <font>font13</font>
+                    <textcolor>FFFFFFFF</textcolor>
+                    <label>$INFO[ListItem.Label]</label>
+                </control>
+            </focusedlayout>
+        </control>
+        <control type="label" id="104">
+            <left>40</left>
+            <top>696</top>
+            <width>1360</width>
+            <height>32</height>
+            <font>font12</font>
+            <textcolor>FFCCCCCC</textcolor>
+            <label>Enter switches Skip and Allow.</label>
+            <visible>String.IsEqual(Window.Property(state),ready)</visible>
+        </control>
+        <control type="button" id="400">
+            <left>760</left>
+            <top>760</top>
+            <width>340</width>
+            <height>56</height>
+            <label>Save</label>
+            <font>font13</font>
+            <textcolor>FFFFFFFF</textcolor>
+            <focusedcolor>FF111111</focusedcolor>
+            <align>center</align>
+            <aligny>center</aligny>
+            <textoffsetx>0</textoffsetx>
+            <pulseonselect>no</pulseonselect>
+            <texturefocus colordiffuse="FFF2F2F2">white.png</texturefocus>
+            <texturenofocus colordiffuse="FF3A3A3A">white.png</texturenofocus>
+            <onup>200</onup>
+            <ondown>400</ondown>
+            <onleft>302</onleft>
+            <onright>401</onright>
+            <visible>String.IsEqual(Window.Property(state),ready)</visible>
+        </control>
+        <control type="button" id="401">
+            <left>1120</left>
+            <top>760</top>
+            <width>280</width>
+            <height>56</height>
+            <label>Discard</label>
+            <font>font13</font>
+            <textcolor>FFFFFFFF</textcolor>
+            <focusedcolor>FF111111</focusedcolor>
+            <align>center</align>
+            <aligny>center</aligny>
+            <textoffsetx>0</textoffsetx>
+            <pulseonselect>no</pulseonselect>
+            <texturefocus colordiffuse="FFF2F2F2">white.png</texturefocus>
+            <texturenofocus colordiffuse="FF3A3A3A">white.png</texturenofocus>
+            <onup>200</onup>
+            <ondown>401</ondown>
+            <onleft>400</onleft>
+            <onright>401</onright>
+        </control>
+    </controls>
+</window>

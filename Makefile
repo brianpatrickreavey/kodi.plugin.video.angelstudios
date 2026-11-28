@@ -7,7 +7,7 @@ PACKAGE_DIR := auth0-ciam-client/
 TEST_DIRS := tests/
 ADDON_MODULES := plugin.video.angelstudios
 
-.PHONY: lint black flake8 format format-and-lint unittest unittest-with-coverage coverage kodi-test kodi-test-look kodi-test-watchlist kodi-test-guild kodi-test-catalog kodi-test-folders kodi-test-continue kodi-test-playback kodi-test-playback-look kodi-test-tags kodi-test-maintenance kodi-test-auth kodi-test-signed-out zip
+.PHONY: lint black flake8 format format-and-lint unittest unittest-with-coverage coverage kodi-test kodi-test-look kodi-test-watchlist kodi-test-guild kodi-test-catalog kodi-test-folders kodi-test-continue kodi-test-playback kodi-test-playback-look kodi-test-tags kodi-test-maintenance kodi-test-auth kodi-test-signed-out kodi-test-parental zip
 .PHONY: lint-all test-all clean-all help
 
 # === HELP ===
@@ -33,6 +33,8 @@ help:
 	@echo "  kodi-test-maintenance - Clear the cache and the debug data"
 	@echo "  kodi-test-auth    - Clear the saved token, open Movies, and sign in again"
 	@echo "  kodi-test-signed-out - Sign out, check Guild Voting is gone, then sign back in"
+	@echo "  kodi-test-parental - Open parental controls, then see which plays offer them. Does not save"
+	@echo "                      KODI_PARENTAL_TEST=parental-save writes one choice, checks the session, and puts it back"
 	@echo "  zip               - Create addon zip"
 	@echo "  clean-all         - Clean all build artifacts"
 	@echo "  help              - Show this help"
@@ -76,6 +78,7 @@ KODI_TAGS_TEST ?= title-tags
 KODI_MAINTENANCE_TEST ?= maintenance
 KODI_AUTH_TEST ?= auth
 KODI_SIGNED_OUT_TEST ?= signed-out
+KODI_PARENTAL_TEST ?= parental
 
 kodi-test:
 	KODI_CAPTION_TEST="$(KODI_CAPTION_TEST)" pytest $(TEST_DIRS)kodi/test_event_packet.py $(TEST_DIRS)kodi/test_kodi_app.py $(TEST_DIRS)kodi/test_playlist.py $(TEST_DIRS)kodi/test_notices.py $(TEST_DIRS)kodi/test_captions_live.py -v
@@ -130,6 +133,12 @@ kodi-test-auth:
 # Signs out and signs back in. Press OK on Force Logout. Not part of unittest.
 kodi-test-signed-out:
 	KODI_SIGNED_OUT_TEST="$(KODI_SIGNED_OUT_TEST)" pytest $(TEST_DIRS)kodi/test_notices.py $(TEST_DIRS)kodi/test_signed_out_live.py -v
+
+# Opens the account category list and closes it without saving. Then plays
+# Sound of Freedom and Tuttle Twins S1E1 long enough to see which one offers
+# Parental Controls. Not part of unittest.
+kodi-test-parental:
+	KODI_PARENTAL_TEST="$(KODI_PARENTAL_TEST)" pytest $(TEST_DIRS)kodi/test_notices.py $(TEST_DIRS)kodi/test_parental_live.py -v
 
 unittest-with-coverage:
 	python -m pytest --cov=$(ADDON_MODULES) --cov-report=term-missing --cov-fail-under=90 $(TEST_DIRS)unit

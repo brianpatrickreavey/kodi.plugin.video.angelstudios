@@ -19,6 +19,7 @@ import xbmcgui  # type: ignore
 import xbmcplugin  # type: ignore
 
 from captions import apply_playback_captions, kodi_convert_language
+import parental
 from watch_progress import (
     REPORT_INTERVAL_SECONDS,
     coerce_seconds,
@@ -28,10 +29,67 @@ from watch_progress import (
 
 # Catalog plays ask Resume or Play from beginning. Continue Watching leaves this empty.
 _RESUME_CONTENT_TYPES = {"movies", "series", "specials"}
+# Movies, episodes, and specials use Angel's streaming session when signed in.
+# Continue Watching leaves the type empty. Podcasts stay on the title URL.
+_SESSION_CONTENT_TYPES = {"movies", "series", "specials", ""}
+# The third NotifyAll argument must be JSON. "open" is not, and Kodi drops the click.
+_PARENTAL_CONTEXT = "NotifyAll(plugin.video.angelstudios,parental_controls)"
 
 # How long to wait for the stream to start before giving up on progress reports.
 _PLAYBACK_START_TIMEOUT = 30
 _PLAYBACK_START_POLL = 0.2
+# After the picture starts, copy the episode onto the playlist row on screen.
+# Set this to False and start a fresh play to leave that row alone.
+_FILL_PLAYING_ROW = True
+_ROW_ART_KEYS = ("poster", "thumb", "icon", "fanart", "landscape")
+
+
+def _row_text(value):
+    """Return a display string, or nothing when the value is blank."""
+    if not isinstance(value, str):
+        return ""
+    return value.strip()
+
+
+def _row_number(value):
+    """Return a positive whole number, or None when the value cannot be one."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        number = float(value)
+    elif isinstance(value, str):
+        try:
+            number = float(value)
+        except ValueError:
+            return None
+    else:
+        return None
+    if not number.is_integer():
+        return None
+    whole = int(number)
+    if whole < 1:
+        return None
+    return whole
+
+
+def _row_art(list_item):
+    """Read the pictures already on the playing item. The stream address is not one of them."""
+    getter = getattr(list_item, "getArt", None)
+    if not callable(getter):
+        return {}
+    art = {}
+    for key in _ROW_ART_KEYS:
+        try:
+            value = getter(key)
+        except Exception:
+            continue
+        if isinstance(value, str) and value:
+            art[key] = value
+    poster = art.get("poster")
+    if poster:
+        art.setdefault("thumb", poster)
+        art.setdefault("icon", poster)
+    return art
 
 
 # InputStream Adaptive accepts these caps, as width x height. A row is included
@@ -254,6 +312,15 @@ def _kodi_player_type():
     return _Player
 
 
+def _resume_seconds(paused_at):
+    """Return a seek target of at least one second, or None."""
+    if isinstance(paused_at, bool) or not isinstance(paused_at, (int, float)):
+        return None
+    if paused_at < 1:
+        return None
+    return float(paused_at)
+
+
 def _accepted_playback_files(player):
     """Return the plugin URL and the resolved stream URL for this play."""
     files = []
@@ -261,6 +328,30 @@ def _accepted_playback_files(player):
         if isinstance(value, str) and value and value not in files:
             files.append(value)
     return files
+
+
+def _playback_monitor():
+    """Monitor that hears the parental-controls context item.
+
+    Tests replace xbmc.Monitor with a MagicMock. That cannot be subclassed,
+    so they keep the stand-in and the open flag stays unset.
+    """
+    monitor_type = getattr(xbmc, "Monitor", None)
+    if isinstance(monitor_type, type):
+
+        class _Monitor(monitor_type):
+            def __init__(self):
+                super().__init__()
+                self.parental_open = False
+
+            def onNotification(self, sender, method, data):
+                if "parental_controls" in f"{sender}{method}":
+                    self.parental_open = True
+
+        return _Monitor()
+    if callable(monitor_type):
+        return monitor_type()
+    return None
 
 
 def _is_this_playback(player, accepted_files):
@@ -358,10 +449,18 @@ class _WatchProgressPlayer(_kodi_player_type()):
         self.stream_file = None
         self.seen_target = False
         self.stop_position = None
+        self.replacing = False
+        self.av_started = False
 
     def _ignore_until_this_episode(self):
         """A stop before this episode is seen belongs to the previous video."""
         return bool(_accepted_playback_files(self)) and not self.seen_target
+
+    def onAVStarted(self):
+        """The picture is up. A seek before this is ignored."""
+        if self._ignore_until_this_episode():
+            return
+        self.av_started = True
 
     def onPlayBackPaused(self):
         if self._ignore_until_this_episode():
@@ -379,7 +478,13 @@ class _WatchProgressPlayer(_kodi_player_type()):
         self.paused = False
 
     def _finish(self, ended):
-        """Record the playhead, then end the watch. Ignore the previous video's stop."""
+        """Record the playhead, then end the watch. Ignore the previous video's stop.
+
+        Replacing the stream after a saved parental choice also stops the old
+        video. That stop must not end the watch or send stop_exit.
+        """
+        if getattr(self, "replacing", False) is True:
+            return
         if self._ignore_until_this_episode():
             return
         try:
@@ -412,34 +517,39 @@ class KodiPlaybackHandler:
         self.handle = parent.handle
         self.kodi_url = parent.kodi_url
         self.log = parent.log
+        self._catalog_content_type = None
+        self._parental_label = None
+        self._parental_project_name = ""
+        self._parental_title_name = ""
+        self._playing_row = None
 
     def play_episode(self, episode_guid, project_slug, content_type="", resume=False):
         """Play an episode using cached project data (no separate API call)."""
         try:
+            signed_in = self._signed_in()
             # First, check if episode is cached (e.g., from Continue Watching)
             episode = self.parent.cache_manager._get_episode(episode_guid)
             if episode:
                 self.log.info(f"Using cached episode data for: {episode_guid}")
-                # Check for playable source
-                source = episode.get("source")
-                if not source or not source.get("url"):
+                if not self._can_start(episode, signed_in, content_type):
                     self.parent.show_error("No playable stream URL found for this episode")
                     self.log.error(f"No stream URL for cached episode: {episode_guid}")
                     return
 
                 episode_name = episode.get("subtitle") or episode.get("name", "Unknown")
                 project_name = episode.get("projectSlug", "Unknown")
-                self.log.info(
-                    f"Playing cached episode: {episode_name} from project: {project_name}"
-                )
+                self.log.info(f"Playing cached episode: {episode_name} from project: {project_name}")
 
                 # Play using cached episode data
                 project = episode.get("project", {"name": episode.get("name", "Unknown")})
                 self._start_playback(episode, project, content_type, resume)
                 return
 
-            # Fallback: Fetch project data and find episode in it
+            # Fallback: Fetch project data and find episode in it.
+            # A signed-out cache miss must not ask the viewer to sign in.
             project = self.parent._get_project(project_slug)
+            if not project and not signed_in:
+                project = self._public_project(project_slug)
             if not project:
                 self.log.error(f"Project not found: {project_slug}")
                 self.parent.show_error(f"Project not found: {project_slug}")
@@ -460,13 +570,9 @@ class KodiPlaybackHandler:
                 self.parent.show_error(f"Episode not found: {episode_guid}")
                 return
 
-            # Check for playable source
-            source = episode.get("source")
-            if not source or not source.get("url"):
+            if not self._can_start(episode, signed_in, content_type):
                 self.parent.show_error("No playable stream URL found for this episode")
-                self.log.error(
-                    f"No stream URL for episode: {episode_guid} in project: {project_slug}"
-                )
+                self.log.error(f"No stream URL for episode: {episode_guid} in project: {project_slug}")
                 return
 
             episode_name = episode.get("subtitle") or episode.get("name", "Unknown")
@@ -507,9 +613,46 @@ class KodiPlaybackHandler:
             return None
         return saved_position
 
+    def _signed_in(self):
+        """True only for a real valid session. A test double is not signed in."""
+        interface = getattr(self.parent, "angel_interface", None)
+        auth = getattr(interface, "auth_core", None) if interface else None
+        validate = getattr(auth, "validate_session", None) if auth else None
+        if not callable(validate):
+            return False
+        try:
+            return validate() is True
+        except Exception:
+            return False
+
+    def _can_start(self, episode, signed_in, content_type):
+        """A title URL can play. A signed-in movie, episode, or special can use a session."""
+        if not isinstance(episode, dict):
+            return False
+        source = episode.get("source")
+        url = source.get("url") if isinstance(source, dict) else None
+        if isinstance(url, str) and url:
+            return True
+        guid = episode.get("guid")
+        return bool(signed_in is True and content_type in _SESSION_CONTENT_TYPES and isinstance(guid, str) and guid)
+
+    def _public_project(self, project_slug):
+        """Project read that does not sign the viewer back in."""
+        interface = getattr(self.parent, "angel_interface", None)
+        getter = getattr(interface, "get_public_project", None) if interface else None
+        if not callable(getter):
+            return None
+        try:
+            project = getter(project_slug)
+        except Exception as exc:
+            self.log.warning(f"Could not read project {project_slug} while signed out ({type(exc).__name__})")
+            return None
+        return project if isinstance(project, dict) else None
+
     def _start_playback(self, episode, project, content_type, resume):
         """Resolve the stream, then report progress for this title."""
         saved = self._lookup_saved_position(episode)
+        self._catalog_content_type = content_type if isinstance(content_type, str) else ""
         self.play_video(
             episode_data={"episode": episode, "project": project},
             resume_at=self._seek_target(content_type, saved, resume),
@@ -566,6 +709,7 @@ class KodiPlaybackHandler:
         if not stream_url and not episode_data:
             raise ValueError("Must provide either stream_url or episode_data to play video")
 
+        self._playing_row = None
         list_item = xbmcgui.ListItem(offscreen=True)
         project_slug = None
         guid = None
@@ -585,9 +729,7 @@ class KodiPlaybackHandler:
 
                 episode_name = episode.get("subtitle", "Unknown")
                 project_name = project.get("name", "Unknown")
-                self.log.info(
-                    f"Playing enhanced video: {episode_name} from project: {project_name}"
-                )
+                self.log.info(f"Playing enhanced video: {episode_name} from project: {project_name}")
             elif stream_url:
                 # Basic playback (fallback for play_content)
                 list_item = xbmcgui.ListItem(offscreen=True)
@@ -596,14 +738,28 @@ class KodiPlaybackHandler:
                 list_item.setProperty("IsPlayable", "true")
                 list_item.addStreamInfo("video", {"codec": "h264"})
                 if manifest_type in ("hls", "mpd"):
-                    self._apply_adaptive_manifest(
-                        list_item, manifest_type, widevine=widevine, stream_url=stream_url
-                    )
+                    self._apply_adaptive_manifest(list_item, manifest_type, widevine=widevine, stream_url=stream_url)
 
                 self.log.info("Playing basic video")
 
+            content_type = self._catalog_content_type
+            self._catalog_content_type = None
+            self._parental_label = None
+            played_session = False
             if episode_data and isinstance(episode, dict):
                 guid = episode.get("guid") or None
+                self._parental_project_name = project.get("name") if isinstance(project.get("name"), str) else ""
+                title_name = episode.get("subtitle") or episode.get("name")
+                self._parental_title_name = title_name if isinstance(title_name, str) else ""
+                if self._use_catalog_session(content_type, guid):
+                    if not self._apply_catalog_session(list_item, guid):
+                        return False
+                    played_session = True
+                label = self._parental_offer_label(content_type, guid)
+                if label:
+                    self._parental_label = label
+                    self._add_parental_menu(list_item, label)
+                self._remember_playing_row(list_item, episode)
             # Register before Resolve so a video that is already playing is not
             # mistaken for this episode. Its stop must not end the new watch.
             if guid:
@@ -620,7 +776,9 @@ class KodiPlaybackHandler:
 
             # Resolve and play
             xbmcplugin.setResolvedUrl(self.handle, True, listitem=list_item)
-            if widevine:
+            if played_session:
+                self.log.info("Playing streaming session")
+            elif widevine:
                 self.log.info("Playing protected stream")
             else:
                 self.log.info(f"Playing stream: {list_item.getPath()}")
@@ -637,6 +795,310 @@ class KodiPlaybackHandler:
         except Exception as exc:
             self.log.warning(f"Watch progress stopped for {guid}: {exc}")
 
+    def _use_catalog_session(self, content_type, guid):
+        """Signed-in movies, episodes, and specials play the session Angel returns."""
+        return bool(content_type in _SESSION_CONTENT_TYPES and isinstance(guid, str) and guid and self._signed_in())
+
+    def _apply_catalog_session(self, list_item, guid):
+        """Replace the title URL with Angel's session. Failure does not fall back."""
+        interface = getattr(self.parent, "angel_interface", None)
+        create = getattr(interface, "create_streaming_session", None) if interface else None
+        session = None
+        if callable(create):
+            try:
+                session = parental.session_from_result(create(guid))
+            except Exception as exc:
+                self.log.warning(f"Could not start the streaming session ({type(exc).__name__})")
+                session = None
+        if session is None:
+            self.parent.show_error(parental.CANNOT_PLAY)
+            xbmcplugin.setResolvedUrl(self.handle, False, listitem=list_item)
+            return False
+        if not self._prepare_session_item(list_item, session):
+            xbmcplugin.setResolvedUrl(self.handle, False, listitem=list_item)
+            return False
+        return True
+
+    def _prepare_session_item(self, list_item, session):
+        """Point a list item at a session. The address is not written to the log."""
+        manifest = parental.manifest_type_for_url(session.get("url"))
+        widevine = None
+        if session.get("drm_required") is True:
+            if not self.widevine_ready(manifest):
+                self.parent.show_error(parental.DRM_NOT_INSTALLED)
+                return False
+            certificate = None
+            if session.get("certificate_url"):
+                certificate = self.widevine_certificate(session.get("certificate_url"))
+            widevine = {
+                "license_url": session.get("license_url") or "",
+                "server_certificate": certificate,
+            }
+        list_item.setPath(session.get("url"))
+        self._apply_adaptive_manifest(
+            list_item,
+            manifest,
+            widevine=widevine,
+            stream_url=session.get("url"),
+            software_widevine_cap=False,
+            force_isa=True,
+        )
+        return True
+
+    def _parental_offer_label(self, content_type, guid):
+        """Context-menu label when this title offers English parental controls."""
+        if content_type not in _SESSION_CONTENT_TYPES or not isinstance(guid, str) or not guid:
+            self.log.info("Parental controls left off the playback menu")
+            return None
+        if not parental.includes_english(self._parental_availability(guid)):
+            self.log.info("Parental controls left off the playback menu: English is not offered")
+            return None
+        preferences = self._preference_items(guid) if self._signed_in() else []
+        label = parental.player_control_label(preferences)
+        self.log.info("Parental controls added to the playback menu")
+        return label
+
+    def _add_parental_menu(self, list_item, label):
+        """Attach the line to the stream item and to the playlist row the menu reads."""
+        entry = [(label, _PARENTAL_CONTEXT)]
+        list_item.addContextMenuItems(entry)
+        self._stamp_playlist_row(entry)
+
+    def _stamp_playlist_row(self, entry):
+        """Play copies the title row before resolve, so the menu never sees the stream item."""
+        try:
+            playlist = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
+            count = playlist.size()
+            if not isinstance(count, int) or count < 1:
+                self.log.info("Parental controls were not on the playlist row")
+                return
+            position = playlist.getposition()
+            if not isinstance(position, int) or position < 0 or position >= count:
+                position = count - 1
+            playlist[position].addContextMenuItems(entry, True)
+        except Exception as exc:
+            self.log.warning(f"Could not add parental controls to the playlist row ({type(exc).__name__})")
+            return
+        self.log.info("Parental controls added to the playlist row")
+
+    def _remember_playing_row(self, list_item, episode):
+        """Keep the name, picture, and description until the picture is playing."""
+        if not isinstance(episode, dict):
+            self._playing_row = None
+            return
+        source = episode.get("source")
+        source_duration = source.get("duration") if isinstance(source, dict) else None
+        season = _row_number(episode.get("seasonNumber"))
+        nested = episode.get("season")
+        if season is None and isinstance(nested, dict):
+            season = _row_number(nested.get("seasonNumber"))
+        self._playing_row = {
+            "title": _row_text(episode.get("subtitle")) or _row_text(episode.get("name")),
+            "plot": _row_text(episode.get("theaterDescription")) or _row_text(episode.get("description")),
+            "season": season,
+            "episode": _row_number(episode.get("episodeNumber")),
+            "duration": _row_number(source_duration) or _row_number(episode.get("duration")),
+            "art": _row_art(list_item),
+        }
+
+    def _fill_playing_playlist_row(self):
+        """Put the episode on the playlist row that is on screen once the picture is playing."""
+        fields = self._playing_row
+        if not isinstance(fields, dict):
+            return
+        menu = self._parental_label if isinstance(self._parental_label, str) and self._parental_label else ""
+        try:
+            playlist = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
+            count = playlist.size()
+            if not isinstance(count, int) or count < 1:
+                self.log.info("Playing row was left as it was")
+                return
+            position = playlist.getposition()
+            if not isinstance(position, int) or position < 0 or position >= count:
+                position = count - 1
+            row = playlist[position]
+            self._apply_playing_row(row, fields, menu)
+        except Exception as exc:
+            self.log.warning(f"Could not fill the playing row ({type(exc).__name__})")
+            return
+        if menu:
+            self.log.info("Playing row filled, parental controls included")
+        else:
+            self.log.info("Playing row filled")
+
+    def _apply_playing_row(self, row, fields, menu):
+        title = fields.get("title") if isinstance(fields.get("title"), str) else ""
+        if title:
+            row.setLabel(title)
+        info = row.getVideoInfoTag()
+        if title:
+            info.setTitle(title)
+        plot = fields.get("plot") if isinstance(fields.get("plot"), str) else ""
+        if plot:
+            info.setPlot(plot)
+        for name in ("season", "episode", "duration"):
+            number = fields.get(name)
+            if not isinstance(number, int):
+                continue
+            if name == "season":
+                info.setSeason(number)
+            elif name == "episode":
+                info.setEpisode(number)
+            else:
+                info.setDuration(number)
+        art = fields.get("art")
+        if isinstance(art, dict) and art:
+            row.setArt(art)
+        if menu:
+            row.addContextMenuItems([(menu, _PARENTAL_CONTEXT)], True)
+
+    def _parental_availability(self, guid):
+        interface = getattr(self.parent, "angel_interface", None)
+        getter = getattr(interface, "parental_availability", None) if interface else None
+        if not callable(getter):
+            return []
+        try:
+            found = getter(guid)
+        except Exception:
+            return []
+        return found if isinstance(found, list) else []
+
+    def _preference_items(self, guid):
+        interface = getattr(self.parent, "angel_interface", None)
+        fetch = getattr(interface, "fetch_parental_preferences", None) if interface else None
+        if not callable(fetch):
+            return []
+        try:
+            result = fetch(guid)
+        except Exception:
+            return []
+        view = parental.load_view(result)
+        if view["state"] != "ready":
+            return []
+        return view["preferences"]
+
+    def _set_parental_property(self, value):
+        window = getattr(xbmcgui, "Window", None)
+        if not callable(window):
+            return
+        try:
+            window(10000).setProperty(parental.PROP_OFFER, value if isinstance(value, str) else "")
+        except Exception:
+            return
+
+    def _pause_for_parental(self, player):
+        """Pause once. player.pause() toggles, so an already paused video stays paused."""
+        if getattr(player, "paused", False) is True:
+            return
+        try:
+            if player.isPlayingVideo() is True:
+                player.pause()
+        except Exception:
+            self.log.warning("Could not pause for parental controls")
+
+    def _open_parental_controls(self, player, guid, monitor):
+        """Pause, edit choices, and resume on a new session only after a save."""
+        self._pause_for_parental(player)
+        paused_at = None
+        try:
+            paused_at = player.getTime()
+        except Exception:
+            paused_at = None
+        from parental_dialog import open_parental_dialog
+
+        dialog = open_parental_dialog(
+            self.parent,
+            player=True,
+            content_id=guid,
+            project_name=self._parental_project_name,
+            title_name=self._parental_title_name,
+        )
+        if getattr(dialog, "panel", None) is None or dialog.panel.changed is not True:
+            return
+        label = dialog.panel.control_label()
+        self._parental_label = label
+        self._set_parental_property(label)
+        self._replace_with_session(player, guid, paused_at, label, monitor)
+
+    def _replace_with_session(self, player, guid, paused_at, label, monitor):
+        """Play Angel's new session from the paused second. The old stop is ignored."""
+        player.replacing = True
+        try:
+            interface = getattr(self.parent, "angel_interface", None)
+            create = getattr(interface, "create_streaming_session", None) if interface else None
+            session = None
+            if callable(create):
+                try:
+                    session = parental.session_from_result(create(guid))
+                except Exception as exc:
+                    self.log.warning(f"Could not refresh the streaming session ({type(exc).__name__})")
+                    session = None
+            if session is None:
+                self.parent.show_error(parental.CANNOT_PLAY)
+                return
+            url = session.get("url")
+            if not isinstance(url, str) or not url:
+                self.parent.show_error(parental.CANNOT_PLAY)
+                return
+            item = xbmcgui.ListItem()
+            if not self._prepare_session_item(item, session):
+                return
+            if label:
+                self._add_parental_menu(item, label)
+            # play() needs the address first. A list item alone is rejected,
+            # and the episode that was paused for the dialog stays paused.
+            # StartOffset is seconds. Kodi opens the stream there. A seek
+            # before the picture is up is ignored, which left playback at 0.
+            player.stream_file = url
+            player.av_started = False
+            resume_at = _resume_seconds(paused_at)
+            if resume_at is not None:
+                item.setProperty("StartOffset", str(resume_at))
+            try:
+                player.play(url, item)
+            except Exception as exc:
+                self.log.warning(f"The filtered stream did not start ({type(exc).__name__})")
+                return
+            if not self._wait_for_replacement(player, monitor):
+                self.log.warning("The filtered stream did not start")
+                return
+            player.paused = False
+            player.seen_target = True
+            if resume_at is not None:
+                try:
+                    player.seekTime(resume_at)
+                except Exception as exc:
+                    self.log.warning(f"Could not resume at {resume_at}s: {exc}")
+            self._apply_captions(player, monitor)
+        finally:
+            player.replacing = False
+
+    def _wait_for_replacement(self, player, monitor):
+        """Wait until the new session's picture is up.
+
+        The paused episode is still the playing file until Kodi opens the new
+        one. Seeking that file does not move the new session.
+        """
+        target = getattr(player, "stream_file", None)
+        files = [target] if isinstance(target, str) and target else []
+        polls = int(_PLAYBACK_START_TIMEOUT / _PLAYBACK_START_POLL)
+        seen_new = 0
+        for _ in range(polls):
+            if monitor is not None and monitor.abortRequested() is True:
+                return False
+            if player.stopped is True:
+                return False
+            if _is_this_playback(player, files):
+                seen_new += 1
+                # onAVStarted is the picture. Two seconds covers a missed callback.
+                if getattr(player, "av_started", False) is True or seen_new >= 10:
+                    return True
+            else:
+                seen_new = 0
+            if monitor is not None and monitor.waitForAbort(_PLAYBACK_START_POLL) is True:
+                return False
+        return False
+
     def _project_slug(self, project, episode):
         """Return the slug for the cached project, when this playback has one."""
         slug = project.get("slug") if isinstance(project, dict) else None
@@ -650,9 +1112,7 @@ class KodiPlaybackHandler:
             return nested.get("slug") or None
         return None
 
-    def _send_watch_position(
-        self, guid, position, session, project_slug=None, event_type="heartbeat"
-    ):
+    def _send_watch_position(self, guid, position, session, project_slug=None, event_type="heartbeat"):
         """Send one position. A failure is logged and playback continues."""
         interface = getattr(self.parent, "angel_interface", None)
         sender = getattr(interface, "upsert_watch_position", None) if interface else None
@@ -671,9 +1131,7 @@ class KodiPlaybackHandler:
     def _remember_saved_position(self, project_slug, guid, position):
         """Keep the episode-list cache aligned with a position Angel accepted."""
         cache_manager = getattr(self.parent, "cache_manager", None)
-        remember = (
-            getattr(cache_manager, "remember_watch_position", None) if cache_manager else None
-        )
+        remember = getattr(cache_manager, "remember_watch_position", None) if cache_manager else None
         if not callable(remember):
             return
         try:
@@ -694,9 +1152,7 @@ class KodiPlaybackHandler:
         except Exception as exc:
             self.log.warning(f"Could not apply the caption preference: {exc}")
 
-    def _monitor_watch_progress(
-        self, guid, saved_position, resume_at, project_slug=None, player=None
-    ):
+    def _monitor_watch_progress(self, guid, saved_position, resume_at, project_slug=None, player=None):
         """Report the playhead once a minute, and again on pause or stop.
 
         This stays on the plugin thread until playback ends. setResolvedUrl has
@@ -705,7 +1161,7 @@ class KodiPlaybackHandler:
         """
         if player is None:
             player = _WatchProgressPlayer()
-        monitor = xbmc.Monitor()
+        monitor = _playback_monitor()
         session = WatchProgressSession(saved_position, interval=REPORT_INTERVAL_SECONDS)
         sender = _OrderedPositionSender(
             lambda position, event_type: self._send_watch_position(
@@ -736,6 +1192,10 @@ class KodiPlaybackHandler:
                 self.log.info("Playback did not start; watch position was not updated")
                 return
 
+            if _FILL_PLAYING_ROW:
+                self._fill_playing_playlist_row()
+
+            self._set_parental_property(self._parental_label or "off")
             player.seen_target = True
             session.start(time.monotonic())
             if resume_at is not None and resume_at >= 1:
@@ -749,6 +1209,15 @@ class KodiPlaybackHandler:
             while True:
                 if monitor.abortRequested() is True or player.stopped is True:
                     break
+                if getattr(monitor, "parental_open", False) is True:
+                    monitor.parental_open = False
+                    self._open_parental_controls(player, guid, monitor)
+                    continue
+                if getattr(player, "replacing", False) is True:
+                    if monitor.waitForAbort(0.2) is True:
+                        break
+                    continue
+                accepted_files = _accepted_playback_files(player)
                 if not _is_this_playback(player, accepted_files):
                     break
                 try:
@@ -765,25 +1234,31 @@ class KodiPlaybackHandler:
             # Otherwise a slow save could still be the position Angel keeps.
             sender.flush()
             ending = getattr(player, "stop_position", None)
-            sample = session.on_pause_or_stop(
-                ending if ending is not None else session.last_position
-            )
+            sample = session.on_pause_or_stop(ending if ending is not None else session.last_position)
             if sample is not None:
                 # The website uses complete when the video finishes, and stop_exit when the player closes.
                 event_type = "complete" if player.ended is True else "stop_exit"
                 sender.submit(sample, event_type)
         finally:
+            self._set_parental_property("")
             sender.close()
 
     def _apply_adaptive_manifest(
-        self, list_item, manifest_type: str, widevine=None, stream_url=None
+        self,
+        list_item,
+        manifest_type: str,
+        widevine=None,
+        stream_url=None,
+        software_widevine_cap=True,
+        force_isa=False,
     ):
         """Mark a direct stream as HLS or DASH when InputStream Adaptive is on.
 
         A DRM torch uses InputStream Adaptive even when that setting is off.
+        A catalog session does too, and it keeps the viewer's quality setting.
         """
         license_url = _widevine_license_url(widevine)
-        if license_url is None:
+        if license_url is None and force_isa is not True:
             try:
                 use_isa = self.parent.addon.getSettingBool("use_isa") is True
             except Exception:
@@ -801,14 +1276,11 @@ class KodiPlaybackHandler:
         quality_mode = quality_pref["mode"]
         target_height = quality_pref["target_height"]
         software_cap = None
-        if license_url and not _torch_viewer_quality(self.parent.addon):
+        if software_widevine_cap is True and license_url and not _torch_viewer_quality(self.parent.addon):
             software_cap = _software_widevine_cap(license_url, stream_url, target_height)
             viewer_value = {1080: "1080p", 720: "720p", 480: "480p", 360: "360p"}.get(target_height)
             if quality_mode != "fixed" or viewer_value != software_cap:
-                self.log.info(
-                    f"Playing this torch at {software_cap}. "
-                    "A higher row needs a hardware key."
-                )
+                self.log.info(f"Playing this torch at {software_cap}. " "A higher row needs a hardware key.")
             quality_mode = "fixed"
         if quality_mode == "manual":
             stream_selection_type = "ask-quality"
@@ -821,17 +1293,13 @@ class KodiPlaybackHandler:
         list_item.setProperty("inputstream.adaptive.stream_selection_type", stream_selection_type)
         if software_cap:
             list_item.setProperty("inputstream.adaptive.chooser_resolution_max", software_cap)
-            list_item.setProperty(
-                "inputstream.adaptive.chooser_resolution_secure_max", software_cap
-            )
+            list_item.setProperty("inputstream.adaptive.chooser_resolution_secure_max", software_cap)
         elif isinstance(target_height, int) and quality_mode != "manual":
             chooser_map = {1080: "1080p", 720: "720p", 480: "480p", 360: "360p"}
             chooser_value = chooser_map.get(target_height)
             if chooser_value:
                 list_item.setProperty("inputstream.adaptive.chooser_resolution_max", chooser_value)
-                list_item.setProperty(
-                    "inputstream.adaptive.chooser_resolution_secure_max", chooser_value
-                )
+                list_item.setProperty("inputstream.adaptive.chooser_resolution_secure_max", chooser_value)
         if manifest_type == "hls":
             list_item.setMimeType("application/vnd.apple.mpegurl")
         else:
@@ -894,13 +1362,9 @@ class KodiPlaybackHandler:
                 self.log.info("inputstreamhelper not installed; Widevine cannot be installed")
                 return False
             if has_isa:
-                self.log.info(
-                    "inputstreamhelper not installed; inputstream.adaptive present via System.HasAddon"
-                )
+                self.log.info("inputstreamhelper not installed; inputstream.adaptive present via System.HasAddon")
             else:
-                self.log.info(
-                    "inputstreamhelper not installed; inputstream.adaptive not detected; skipping ISA setup"
-                )
+                self.log.info("inputstreamhelper not installed; inputstream.adaptive not detected; skipping ISA setup")
             return has_isa
 
         try:
@@ -931,15 +1395,11 @@ class KodiPlaybackHandler:
         try:
             addon = self.parent.addon
             getter = getattr(addon, "getSettingString", None)
-            quality_value = (
-                getter("video_quality") if callable(getter) else addon.getSetting("video_quality")
-            )
+            quality_value = getter("video_quality") if callable(getter) else addon.getSetting("video_quality")
         except Exception:
             quality_value = "auto"
 
-        quality_value = (
-            (quality_value or "auto").lower() if isinstance(quality_value, str) else "auto"
-        )
+        quality_value = (quality_value or "auto").lower() if isinstance(quality_value, str) else "auto"
         mapping = {
             "1080p": {"mode": "fixed", "target_height": 1080},
             "720p": {"mode": "fixed", "target_height": 720},

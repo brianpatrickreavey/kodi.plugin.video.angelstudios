@@ -1,0 +1,8 @@
+query getParentalControlAvailability($guid: ID!) {
+  getContent(id: $guid) {
+    ... on ContentWatchable {
+      id
+      parentalControlAvailability
+    }
+  }
+}

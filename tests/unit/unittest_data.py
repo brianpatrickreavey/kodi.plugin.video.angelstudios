@@ -262,4 +262,5 @@ ROUTER_DISPATCH_CASES = [
         {"content_type": "series", "project_slug": "slug", "season_id": "1"},
     ),
     ("play_episode", "play_episode", {"episode_guid": "guid", "project_slug": "slug"}),
+    ("parental_controls", "show_parental_controls", {}),
 ]

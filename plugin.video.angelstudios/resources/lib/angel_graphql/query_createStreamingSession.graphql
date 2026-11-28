@@ -1,0 +1,10 @@
+mutation createStreamingSession($input: CreateStreamingSessionInput!) {
+  createStreamingSession(input: $input) {
+    id
+    url
+    drmRequired
+    drmLicenseUrl
+    drmCertificateUrl
+    duration
+  }
+}

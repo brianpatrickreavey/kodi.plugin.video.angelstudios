@@ -64,7 +64,10 @@ def _post(token, profile, query, variables):
         },
         timeout=30,
     )
-    response.raise_for_status()
+    try:
+        response.raise_for_status()
+    except requests.HTTPError as exc:
+        raise RuntimeError(f"Angel returned HTTP {response.status_code}") from exc
     body = response.json()
     errors = body.get("errors") if isinstance(body, dict) else None
     if errors:
@@ -81,6 +84,6 @@ def _post(token, profile, query, variables):
 def _operation_name(query):
     parts = query.split()
     for index, word in enumerate(parts):
-        if word == "query" and index + 1 < len(parts):
+        if word in ("query", "mutation") and index + 1 < len(parts):
             return parts[index + 1].split("(")[0]
     return "query"

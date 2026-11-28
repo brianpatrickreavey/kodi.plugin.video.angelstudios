@@ -1,0 +1,18 @@
+query getSkipCategoryPreferences($language: String!, $id: String) {
+  user {
+    id
+    needsReview(language: $language)
+    parentalControlPreferences(language: $language, contentId: $id) {
+      id
+      key
+      displayTitle
+      parentId
+      isNew
+      totalCount
+      skipped
+      skippedCount
+      occurrenceTotalCount
+      type
+    }
+  }
+}
