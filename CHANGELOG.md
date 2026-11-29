@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.13.0] - 2026-11-28
+- Show the Discover list from Angel's watch home.
+
 ## [0.12.0] - 2026-11-28
 - Skip or allow categories for this Angel account from Settings or while a video is playing.
 
