@@ -69,7 +69,7 @@ The folder setting is off until the viewer turns it on. `make kodi-test-folders`
 
 | Check | What you should see | Last result |
 | --- | --- | --- |
-| List and rows | `make kodi-test-discover`. The rows match Angel. Nothing plays. | Not run. |
+| List and rows | `make kodi-test-discover`. The rows match Angel. Nothing plays. | 2026-11-28. Discover listed 38 rows in Angel's order. New Releases matched, including the next page. Top 10 Series listed 10 titles. Hero Banners opened DAVID. Continue Watching and Watchlist matched with those settings off. Cast Your Vote, In Theaters, and Coming Soon to Angel were not opened. Nothing played. |
 
 ## Session
 
