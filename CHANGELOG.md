@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.12.0] - 2026-11-28
+- Skip or allow categories for this Angel account from Settings or while a video is playing.
+
 ## [0.11.1] - 2026-11-20
 - Add Kodi checks and a test inventory for each shipped feature.
 
