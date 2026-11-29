@@ -102,6 +102,14 @@ msgctxt "#30115"
 msgid "360p"
 msgstr "360p"
 
+msgctxt "#30116"
+msgid "Request timeout"
+msgstr "Request timeout"
+
+msgctxt "#30117"
+msgid "How long one Angel request may take."
+msgstr "How long one Angel request may take."
+
 msgctxt "#30120"
 msgid "Enable subtitles"
 msgstr "Enable subtitles"
@@ -125,6 +133,14 @@ msgstr "Preferred language"
 msgctxt "#30125"
 msgid "Content language preference; leave blank to use system default."
 msgstr "Content language preference; leave blank to use system default."
+
+msgctxt "#30130"
+msgid "Parental Controls"
+msgstr "Parental Controls"
+
+msgctxt "#30131"
+msgid "Skip or allow categories for this Angel account."
+msgstr "Skip or allow categories for this Angel account."
 
 # ============================================================================
 # 30200-30299: Authentication

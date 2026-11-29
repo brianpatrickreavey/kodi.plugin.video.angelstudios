@@ -122,6 +122,8 @@ _ACTIONS_WITHOUT_CREDENTIALS = {
     "play_torch",
     "play_voted_torch",
     "install_widevine",
+    "play_episode",
+    "parental_controls",
 }
 
 # These actions do not read the catalog or the Guild. Signing in first would
@@ -239,6 +241,17 @@ def router(paramstring, ui_interface, resume=False):
                 ui_interface.episodes_menu(
                     params["content_type"], params["project_slug"], params.get("season_id")
                 )
+            elif params["action"] == "parental_controls":
+                # Settings omits the episode. The season-list menu passes it.
+                guid = params.get("episode_guid")
+                if isinstance(guid, str) and guid:
+                    ui_interface.show_parental_controls(
+                        episode_guid=guid,
+                        project_name=params.get("project_name", ""),
+                        title_name=params.get("title_name", ""),
+                    )
+                else:
+                    ui_interface.show_parental_controls()
             elif params["action"] == "play_episode":
                 # Play an episode, movie, or special. Continue Watching leaves content_type empty.
                 # resume is true when Kodi's own dialog, or the player setting, chose Resume.

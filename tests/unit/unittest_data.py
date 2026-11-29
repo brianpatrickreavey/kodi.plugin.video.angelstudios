@@ -1,6 +1,8 @@
 # data.py
 # Reusable test data for unit tests
 
+import copy
+
 # Common test constants
 TEST_EXCEPTION_MESSAGE = "Test exception"
 EXAMPLE_URL = "http://example.com/"
@@ -197,6 +199,12 @@ MOCK_EPISODE_DATA = {
     "project": {"name": "Test Project", "slug": "test-project"},
 }
 
+
+def episode_data():
+    """Return a private copy of the sample episode and project."""
+    return copy.deepcopy(MOCK_EPISODE_DATA)
+
+
 MOCK_GRAPHQL_RESPONSE = {"data": MOCK_PROJECT_DATA["multi_season_project"]}
 
 MOCK_RESUME_WATCHING_RESPONSE = {
@@ -262,4 +270,5 @@ ROUTER_DISPATCH_CASES = [
         {"content_type": "series", "project_slug": "slug", "season_id": "1"},
     ),
     ("play_episode", "play_episode", {"episode_guid": "guid", "project_slug": "slug"}),
+    ("parental_controls", "show_parental_controls", {}),
 ]

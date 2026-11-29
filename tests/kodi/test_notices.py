@@ -16,6 +16,8 @@ from selection import (  # noqa: E402
     GUILD,
     LEAVES,
     MAINTENANCE,
+    PARENTAL,
+    PARENTAL_SAVE,
     PLAYBACK,
     SIGNED_OUT,
     TITLE_TAGS,
@@ -94,6 +96,8 @@ def test_other_bundles_are_not_part_of_the_caption_run():
         "maintenance": MAINTENANCE,
         "auth": AUTH,
         "signed-out": SIGNED_OUT,
+        "parental": PARENTAL,
+        "parental-save": PARENTAL_SAVE,
     }
     caption_run = expand("all")
     for name, leaves in bundles.items():

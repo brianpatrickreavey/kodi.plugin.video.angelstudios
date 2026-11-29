@@ -23,18 +23,10 @@
                     <default>false</default>
                     <control type="toggle" />
                 </setting>
-                <setting id="request_timeout" type="integer" label="30116" help="30117">
+                <setting id="parental_controls" type="action" label="30130" help="30131">
                     <level>0</level>
-                    <default>30</default>
-                    <constraints>
-                        <minimum>10</minimum>
-                        <step>5</step>
-                        <maximum>120</maximum>
-                    </constraints>
-                    <control format="integer" type="slider">
-                        <popup>false</popup>
-                        <formatlabel>14045</formatlabel>
-                    </control>
+                    <data>RunPlugin(plugin://plugin.video.angelstudios/?action=parental_controls)</data>
+                    <control type="button" format="action" />
                 </setting>
             </group>
         </category>
@@ -154,6 +146,18 @@
                     <level>0</level>
                     <data>RunPlugin(plugin://plugin.video.angelstudios/?action=install_widevine)</data>
                     <control type="button" format="action" />
+                </setting>
+                <setting id="request_timeout" type="integer" label="30116" help="30117">
+                    <level>0</level>
+                    <default>30</default>
+                    <constraints>
+                        <minimum>10</minimum>
+                        <step>5</step>
+                        <maximum>120</maximum>
+                    </constraints>
+                    <control type="spinner" format="integer">
+                        <formatlabel>14045</formatlabel>
+                    </control>
                 </setting>
                 <setting id="disable_cache" type="boolean" label="30407" help="30408">
                     <level>3</level>

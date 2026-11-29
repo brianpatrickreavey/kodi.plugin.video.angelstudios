@@ -19,6 +19,7 @@ from typing import Any, Optional
 import angel_authentication
 import requests
 import angel_utils
+import parental
 
 # Import Authentication exceptions
 AuthenticationRequiredError = angel_authentication.AuthenticationRequiredError
@@ -461,6 +462,118 @@ class AngelStudiosInterface:
             self._trace_request(operation, query_dict, error=str(e))
             return {}
 
+    def _graphql_result(self, operation: str, variables=None, raw_query=None, require_auth=True) -> dict:
+        """Run one GraphQL call and return data, errors, and a network flag.
+
+        This does not turn an Angel error into AuthenticationRequiredError.
+        Parental controls and the catalog streaming session use it so a
+        signed-out viewer sees the failure text instead of the login dialog.
+        The response body is not logged. A streaming session address is in
+        that body.
+        """
+        variables = variables or {}
+        if require_auth:
+            try:
+                self.auth_core.ensure_valid_session()
+                token = self.auth_core.session_store.get_token()
+                if token:
+                    self._apply_auth_headers(token)
+                else:
+                    self._apply_auth_headers(None)
+            except Exception as exc:
+                self.log.warning(f"Session was not refreshed for '{operation}' ({type(exc).__name__})")
+                self._apply_auth_headers(None)
+
+        query = raw_query if raw_query else self._load_query(operation)
+        fragment_names = set(re.findall(r"\.\.\.\s*(?!on\b)([A-Za-z0-9_]+)", query))
+        for fragment in fragment_names:
+            query += "\n" + self._load_fragment(fragment)
+        query_dict = {"operationName": operation, "query": query, "variables": variables}
+        self._debug_log(f"Executing GraphQL query: {operation}", category="api")
+        try:
+            response = self.session.post(angel_graphql_url, json=query_dict, timeout=self.timeout)
+            response.raise_for_status()
+            result = response.json()
+        except requests.Timeout:
+            self.log.error(f"GraphQL request timeout ({self.timeout}s) for operation '{operation}'")
+            return {"data": None, "errors": [], "network": True}
+        except requests.RequestException as exc:
+            self.log.error(f"GraphQL request failed for '{operation}' ({type(exc).__name__})")
+            return {"data": None, "errors": [], "network": True}
+        except Exception as exc:
+            self.log.error(f"Unexpected error during GraphQL query '{operation}' ({type(exc).__name__})")
+            return {"data": None, "errors": [], "network": True}
+
+        if not isinstance(result, dict):
+            return {"data": None, "errors": [], "network": True}
+        errors = result.get("errors") if isinstance(result.get("errors"), list) else []
+        self._log_graphql_errors(operation, errors)
+        data = result.get("data")
+        return {"data": data if isinstance(data, dict) else None, "errors": errors, "network": False}
+
+    def _log_graphql_errors(self, operation, errors):
+        for error in errors:
+            message = error.get("message") if isinstance(error, dict) else None
+            if not isinstance(message, str) or not message:
+                message = "Unknown error"
+            if parental.is_preference_warning(message):
+                self.log.warning(f"GraphQL warning for operation '{operation}': {message}")
+            else:
+                self.log.error(f"GraphQL error for operation '{operation}': {message}")
+
+    def fetch_parental_preferences(self, content_id=None):
+        """Account categories. A title id limits the list to that video.
+
+        Omit the id for the settings screen. Sending null is not the same.
+        """
+        variables = {"language": parental.LANGUAGE}
+        if isinstance(content_id, str) and content_id:
+            variables["id"] = content_id
+        return self._graphql_result("getSkipCategoryPreferences", variables, require_auth=True)
+
+    def update_parental_preference(self, category_id, skipped, content_id=None):
+        """Save Skip or Allow for one category. Angel cascades a parent choice."""
+        update_id = parental.category_update_id(category_id)
+        if update_id is None:
+            return {"data": None, "errors": [{"message": "Missing category"}], "network": False}
+        variables = {
+            "language": parental.LANGUAGE,
+            "updates": [{"categoryId": update_id, "skipped": skipped is True}],
+        }
+        if isinstance(content_id, str) and content_id:
+            variables["contentId"] = content_id
+        return self._graphql_result("updateSkipCategoryPreferences", variables, require_auth=True)
+
+    def create_streaming_session(self, content_id):
+        """Ask Angel for the playback session. The address in the result is not logged."""
+        if not isinstance(content_id, str) or not content_id:
+            return {"data": None, "errors": [{"message": "Missing content"}], "network": False}
+        return self._graphql_result(
+            "createStreamingSession",
+            parental.catalog_session_input(content_id),
+            require_auth=True,
+        )
+
+    def parental_availability(self, content_id):
+        """Languages this title can filter. An empty list means do not offer the control."""
+        if not isinstance(content_id, str) or not content_id:
+            return []
+        outcome = self._graphql_result(
+            "getParentalControlAvailability",
+            {"guid": content_id},
+            require_auth=False,
+        )
+        if not isinstance(outcome, dict) or outcome.get("network") or outcome.get("errors"):
+            return []
+        data = outcome.get("data")
+        content = data.get("getContent") if isinstance(data, dict) else None
+        if not isinstance(content, dict):
+            return []
+        values = content.get("parentalControlAvailability")
+        if not isinstance(values, list):
+            return []
+        return [item for item in values if isinstance(item, str)]
+
     def get_projects(self, project_type=None):
         """Get all projects available in the catalog of the matching content type"""
         try:
@@ -657,17 +770,26 @@ class AngelStudiosInterface:
             return None
         return f"https://images.angelstudios.com/image/upload/{cloudinary_path}"
 
-    def get_project(self, project_slug):
-        """Get a specific project by its slug"""
+    def get_project(self, project_slug, authenticated=True):
+        """Get a specific project by its slug.
+
+        Playback after logout passes authenticated False. Menus keep the
+        default and still require a session.
+        """
         try:
-            result = self._graphql_query(
-                "getProject",
-                variables={
-                    "slug": project_slug,
-                    "includePrerelease": True,
-                    "includeSeasons": True,
-                },
-            )
+            variables = {
+                "slug": project_slug,
+                "includePrerelease": True,
+                "includeSeasons": True,
+            }
+            if authenticated:
+                result = self._graphql_query("getProject", variables=variables)
+            else:
+                outcome = self._graphql_result("getProject", variables=variables, require_auth=False)
+                if not isinstance(outcome, dict) or outcome.get("network") or outcome.get("errors"):
+                    self.log.warning(f"No project found for slug: {project_slug}")
+                    return None
+                result = outcome.get("data") or {}
             project = result.get("project", {})
             if not project:
                 self.log.warning(f"No project found for slug: {project_slug}")
@@ -739,6 +861,15 @@ class AngelStudiosInterface:
         except Exception as e:
             self.log.error(f"Error fetching project by slug '{project_slug}': {e}")
             return None
+
+    def get_public_project(self, project_slug):
+        """Read one project without signing in.
+
+        A leftover token is removed first. An expired token on a public query
+        can make Angel reject the whole request.
+        """
+        self._apply_auth_headers(None)
+        return self.get_project(project_slug, authenticated=False)
 
     def get_projects_by_slugs(self, slugs):
         """Fetch multiple projects by slug (minimal data: just name and id for enrichment)"""

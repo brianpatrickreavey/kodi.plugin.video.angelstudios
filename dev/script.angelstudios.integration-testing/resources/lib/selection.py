@@ -54,6 +54,15 @@ MAINTENANCE = (
 AUTH = ("auth-refresh",)
 # Signs out, then signs back in. Not part of the caption run.
 SIGNED_OUT = ("signed-out",)
+# Opens the category list, then checks which plays offer the control.
+# It does not save Skip or Allow. Not part of the caption run.
+PARENTAL = (
+    "parental-list",
+    "parental-offer",
+)
+# Writes one category on the signed-in account, checks the next session,
+# and puts that category back. It does not play a video.
+PARENTAL_SAVE = ("parental-save",)
 
 GROUPS = {
     "all": LEAVES,
@@ -67,6 +76,8 @@ GROUPS = {
     "maintenance": MAINTENANCE,
     "auth": AUTH,
     "signed-out": SIGNED_OUT,
+    "parental": PARENTAL,
+    "parental-save": PARENTAL_SAVE,
     "captions": (
         "captions-english",
         "captions-off",

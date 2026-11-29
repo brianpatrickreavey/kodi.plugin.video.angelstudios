@@ -1240,7 +1240,38 @@ class KodiMenuHandler(MenuUtils):
             ):
                 info_tag.setTvShowTitle(project["name"])
         self._overlay_opened_title(info_tag, project, content_type)
+        if not is_playback and episode_available:
+            self._add_parental_context(list_item, episode, content_type, project)
         return list_item  # noqa: E129
+
+    def _add_parental_context(self, list_item, episode, content_type, project=None):
+        """Season-list menu. Starts the addon and opens this episode's dialog."""
+        guid = episode.get("guid") if isinstance(episode, dict) else None
+        handler = getattr(self.parent, "playback_handler", None)
+        offer = getattr(handler, "_parental_offer_label", None) if handler else None
+        if not callable(offer):
+            return
+        label = offer(content_type, guid)
+        if not isinstance(label, str) or not label:
+            return
+        project_name = ""
+        if isinstance(project, dict) and isinstance(project.get("name"), str):
+            project_name = project["name"].strip()
+        title_name = ""
+        if isinstance(episode, dict):
+            for key in ("subtitle", "name"):
+                value = episode.get(key)
+                if isinstance(value, str) and value.strip():
+                    title_name = value.strip()
+                    break
+        url = self.create_plugin_url(
+            base_url=self.kodi_url,
+            action="parental_controls",
+            episode_guid=guid,
+            project_name=project_name,
+            title_name=title_name,
+        )
+        list_item.addContextMenuItems([(label, f"RunPlugin({url})")])
 
     def _process_attributes_to_infotags(self, list_item, info_dict):
         """

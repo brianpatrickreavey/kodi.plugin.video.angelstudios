@@ -11,20 +11,8 @@ import pytest
 
 from .unittest_data import ROUTER_DISPATCH_CASES
 
-MAIN_PATH = (
-    Path(__file__).resolve().parents[2]
-    / "plugin.video.angelstudios"
-    / "resources"
-    / "lib"
-    / "addon_entry.py"
-)
-MAIN_ENTRY_PATH = (
-    Path(__file__).resolve().parents[2]
-    / "plugin.video.angelstudios"
-    / "resources"
-    / "lib"
-    / "main.py"
-)
+MAIN_PATH = Path(__file__).resolve().parents[2] / "plugin.video.angelstudios" / "resources" / "lib" / "addon_entry.py"
+MAIN_ENTRY_PATH = Path(__file__).resolve().parents[2] / "plugin.video.angelstudios" / "resources" / "lib" / "main.py"
 RES_LIB = MAIN_PATH.parent / "resources" / "lib"
 
 
@@ -150,9 +138,7 @@ class TestMain:
         """Missing interface raises and is caught as navigation error."""
         main = _fresh_main_module()
         ui_mock = MagicMock()
-        ui_mock.force_logout_with_notification.side_effect = ValueError(
-            "Angel interface not initialized"
-        )
+        ui_mock.force_logout_with_notification.side_effect = ValueError("Angel interface not initialized")
 
         main.router(urlencode({"action": "force_logout"}), ui_mock)
 
@@ -188,9 +174,7 @@ class TestMain:
         ui_mock.add_to_watchlist.assert_called_once_with("spy-id")
 
         ui_mock.reset_mock()
-        main.router(
-            urlencode({"action": "remove_from_watchlist", "content_id": "tuttle-id"}), ui_mock
-        )
+        main.router(urlencode({"action": "remove_from_watchlist", "content_id": "tuttle-id"}), ui_mock)
         ui_mock.remove_from_watchlist.assert_called_once_with("tuttle-id")
 
         ui_mock.reset_mock()
@@ -213,9 +197,7 @@ class TestMain:
             ),
             ui_mock,
         )
-        ui_mock.play_episode.assert_called_once_with(
-            "guid", "slug", content_type="series", resume=False
-        )
+        ui_mock.play_episode.assert_called_once_with("guid", "slug", content_type="series", resume=False)
 
         ui_mock.reset_mock()
         main.router(
@@ -250,24 +232,18 @@ class TestMain:
     def test_main_guard_shows_dialog_on_missing_credentials(self, monkeypatch):
         """__main__ guard shows dialog when credentials are absent."""
         addon = MagicMock()
-        addon.getSettingString.side_effect = lambda k: (
-            "" if k in ["username", "password"] else "off"
-        )
+        addon.getSettingString.side_effect = lambda k: ("" if k in ["username", "password"] else "off")
         addon.getAddonInfo.return_value = "/addon"
         monkeypatch.setattr(sys.modules["xbmcaddon"], "Addon", MagicMock(return_value=addon))
 
         dialog = MagicMock()
         monkeypatch.setattr(sys.modules["xbmcgui"], "Dialog", MagicMock(return_value=dialog))
-        monkeypatch.setattr(
-            sys.modules["xbmcvfs"], "translatePath", MagicMock(side_effect=lambda p: p)
-        )
+        monkeypatch.setattr(sys.modules["xbmcvfs"], "translatePath", MagicMock(side_effect=lambda p: p))
 
         sys.argv = ["plugin://", "1", "?action=movies_menu"]
 
         kodi_ui_mock = MagicMock()
-        monkeypatch.setattr(
-            "kodi_ui_interface.KodiUIInterface", MagicMock(return_value=kodi_ui_mock)
-        )
+        monkeypatch.setattr("kodi_ui_interface.KodiUIInterface", MagicMock(return_value=kodi_ui_mock))
         monkeypatch.setattr("angel_interface.AngelStudiosInterface", MagicMock())
 
         sys.path.insert(0, str(MAIN_PATH.parent))
@@ -294,6 +270,51 @@ class TestMain:
 
         ui.main_menu.assert_called_once_with()
         main.AuthenticationCore.return_value.ensure_valid_session.assert_not_called()
+
+    def test_playback_and_parental_controls_open_without_credentials(self, monkeypatch):
+        """An empty login still plays a title URL and opens the parental list."""
+        main = _fresh_main_module()
+        monkeypatch.setattr(main, "USERNAME", "")
+        monkeypatch.setattr(main, "PASSWORD", "")
+        ui = MagicMock()
+        monkeypatch.setattr(main, "KodiUIInterface", MagicMock(return_value=ui))
+        monkeypatch.setattr(main, "AuthenticationCore", MagicMock())
+        monkeypatch.setattr(main, "AngelStudiosInterface", MagicMock())
+        dialog = MagicMock()
+        monkeypatch.setattr(main.xbmcgui, "Dialog", MagicMock(return_value=dialog))
+
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["plugin://", "1", "?action=play_episode&episode_guid=guid&project_slug=slug"],
+        )
+        main.main()
+        ui.play_episode.assert_called_once()
+        dialog.ok.assert_not_called()
+
+        ui.reset_mock()
+        monkeypatch.setattr(sys, "argv", ["plugin://", "1", "?action=parental_controls"])
+        main.main()
+        ui.show_parental_controls.assert_called_once_with()
+        dialog.ok.assert_not_called()
+
+        ui.reset_mock()
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "plugin://",
+                "1",
+                "?action=parental_controls&episode_guid=episode-guid-1"
+                "&project_name=Homestead&title_name=The+Serpent+Strikes",
+            ],
+        )
+        main.main()
+        ui.show_parental_controls.assert_called_once_with(
+            episode_guid="episode-guid-1",
+            project_name="Homestead",
+            title_name="The Serpent Strikes",
+        )
 
     def _open_with_saved_login(self, monkeypatch, argv, signed_in):
         """Run main() with a saved username and password and a fake auth core."""
@@ -351,9 +372,7 @@ class TestMain:
 
     def test_movies_menu_refreshes_an_expired_login(self, monkeypatch):
         """A catalog menu signs in again before it loads."""
-        main, ui, auth = self._open_with_saved_login(
-            monkeypatch, ["plugin://", "1", "?action=movies_menu"], False
-        )
+        main, ui, auth = self._open_with_saved_login(monkeypatch, ["plugin://", "1", "?action=movies_menu"], False)
         auth.validate_session.side_effect = [False, True]
 
         main.main()
@@ -375,32 +394,24 @@ class TestMain:
 
     def test_settings_and_logout_do_not_refresh(self, monkeypatch):
         """Settings and logout do not sign in on the way through."""
-        main, ui, auth = self._open_with_saved_login(
-            monkeypatch, ["plugin://", "1", "?action=settings"], False
-        )
+        main, ui, auth = self._open_with_saved_login(monkeypatch, ["plugin://", "1", "?action=settings"], False)
         main.main()
         auth.ensure_valid_session.assert_not_called()
         main.ADDON.openSettings.assert_called_once_with()
 
-        main, ui, auth = self._open_with_saved_login(
-            monkeypatch, ["plugin://", "1", "?action=force_logout"], False
-        )
+        main, ui, auth = self._open_with_saved_login(monkeypatch, ["plugin://", "1", "?action=force_logout"], False)
         main.main()
         auth.ensure_valid_session.assert_not_called()
         ui.force_logout_with_notification.assert_called_once_with()
 
     def test_session_details_do_not_refresh(self, monkeypatch):
         """The session dialog inspects the token that is already saved."""
-        main, ui, auth = self._open_with_saved_login(
-            monkeypatch, ["plugin://", "1", "?action=show_information"], False
-        )
+        main, ui, auth = self._open_with_saved_login(monkeypatch, ["plugin://", "1", "?action=show_information"], False)
         main.main()
         auth.ensure_valid_session.assert_not_called()
         ui.show_auth_details_dialog.assert_called_once_with()
 
-        main, ui, auth = self._open_with_saved_login(
-            monkeypatch, ["plugin://", "1", "?action=info&message=hi"], False
-        )
+        main, ui, auth = self._open_with_saved_login(monkeypatch, ["plugin://", "1", "?action=info&message=hi"], False)
         main.main()
         auth.ensure_valid_session.assert_not_called()
         ui.show_error.assert_called_once_with("hi")
@@ -444,9 +455,7 @@ class TestMain:
         addon.getAddonInfo.return_value = "/addon"
         monkeypatch.setattr(sys.modules["xbmcaddon"], "Addon", MagicMock(return_value=addon))
 
-        monkeypatch.setattr(
-            sys.modules["xbmcvfs"], "translatePath", MagicMock(side_effect=lambda p: p)
-        )
+        monkeypatch.setattr(sys.modules["xbmcvfs"], "translatePath", MagicMock(side_effect=lambda p: p))
         monkeypatch.setattr(sys.modules["xbmcvfs"], "exists", MagicMock(return_value=True))
 
         asi = MagicMock()
@@ -472,16 +481,12 @@ class TestMain:
         addon.getAddonInfo.return_value = "/addon"
         monkeypatch.setattr(sys.modules["xbmcaddon"], "Addon", MagicMock(return_value=addon))
 
-        monkeypatch.setattr(
-            sys.modules["xbmcvfs"], "translatePath", MagicMock(side_effect=lambda p: p)
-        )
+        monkeypatch.setattr(sys.modules["xbmcvfs"], "translatePath", MagicMock(side_effect=lambda p: p))
         monkeypatch.setattr(sys.modules["xbmcvfs"], "exists", MagicMock(return_value=True))
 
         import angel_interface
 
-        monkeypatch.setattr(
-            angel_interface, "AngelStudiosInterface", MagicMock(side_effect=RuntimeError("boom"))
-        )
+        monkeypatch.setattr(angel_interface, "AngelStudiosInterface", MagicMock(side_effect=RuntimeError("boom")))
         import kodi_ui_interface
 
         ui_mock = MagicMock()
