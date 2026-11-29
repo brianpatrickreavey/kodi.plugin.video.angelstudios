@@ -8,7 +8,8 @@ from typing import Any, Callable, Optional
 
 DISCOVER_PAGE_SIZE = 20
 RAIL_PAGE_SIZE = 10
-MAX_CONFIG_PAGES = 10
+# A list that never finishes fails the load. The rows already read are not shown.
+MAX_CONFIG_PAGES = 50
 
 EMPTY_MESSAGE = "Nothing to show right now."
 FAILED_MESSAGE = "Failed to load Discover."

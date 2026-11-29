@@ -651,7 +651,39 @@ class TestDiscoverInterface:
         assert api.load_discover_config("", "") is None
         assert [call["operation"] for call in calls].count("getDiscoverConfig") == 2
 
-    def test_ten_pages_returns_the_rows_already_read(self):
+    def test_eleven_pages_returns_every_row(self):
+        api = _api(signed_in=False)
+
+        def respond(operation, variables):
+            if operation == "generateDiscoverConfig":
+                return _ok({"generateDiscoverConfig": {"id": "fresh-id"}})
+            page = 0 if variables.get("after") is None else int(variables["after"])
+            has_next = page < 10
+            return _ok(
+                {
+                    "getDiscoverConfig": _config(
+                        [
+                            {
+                                "__typename": "ContinueWatchingRail",
+                                "id": f"cw-{page}",
+                                "title": f"Row {page}",
+                            }
+                        ],
+                        has_next=has_next,
+                        cursor=None if not has_next else str(page + 1),
+                    )
+                }
+            )
+
+        calls = _stub(api, respond)
+
+        result = api.load_discover_config("", "")
+
+        assert result is not None
+        assert [row["title"] for row in result["rows"]] == [f"Row {page}" for page in range(11)]
+        assert [call["operation"] for call in calls].count("getDiscoverConfig") == 11
+
+    def test_repeated_cursor_fails_the_load(self):
         api = _api(signed_in=False)
 
         def respond(operation, variables):
@@ -675,12 +707,9 @@ class TestDiscoverInterface:
 
         calls = _stub(api, respond)
 
-        result = api.load_discover_config("", "")
-
-        assert result is not None
-        assert len(result["rows"]) == 10
-        assert [call["operation"] for call in calls].count("getDiscoverConfig") == 10
-        api.log.warning.assert_any_call("Discover config still has more rows after 10 pages")
+        assert api.load_discover_config("", "") is None
+        assert [call["operation"] for call in calls].count("getDiscoverConfig") == 2
+        api.log.error.assert_any_call("Discover config page did not advance")
 
     def test_signed_in_uses_the_viewer_sub(self):
         token = _jwt({"sub": "account-1"})

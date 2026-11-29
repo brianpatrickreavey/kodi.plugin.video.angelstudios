@@ -1474,6 +1474,7 @@ class AngelStudiosInterface:
     def _discover_config_rows(self, config_id: str) -> Optional[list[dict[str, Any]]]:
         rows: list[dict[str, Any]] = []
         after: Optional[str] = None
+        seen: set[str] = set()
         for _ in range(discover.MAX_CONFIG_PAGES):
             data = self._discover_query(
                 "getDiscoverConfig",
@@ -1492,11 +1493,13 @@ class AngelStudiosInterface:
             if page.get("has_next") is not True:
                 return rows
             cursor = page.get("end_cursor")
-            if not isinstance(cursor, str) or not cursor:
-                return rows
+            if not isinstance(cursor, str) or not cursor or cursor in seen:
+                self.log.error("Discover config page did not advance")
+                return None
+            seen.add(cursor)
             after = cursor
-        self.log.warning("Discover config still has more rows after 10 pages")
-        return rows
+        self.log.error("Discover config did not finish")
+        return None
 
     def _discover_query(
         self, operation: str, variables: dict[str, Any]
