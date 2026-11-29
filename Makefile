@@ -7,7 +7,7 @@ PACKAGE_DIR := auth0-ciam-client/
 TEST_DIRS := tests/
 ADDON_MODULES := plugin.video.angelstudios
 
-.PHONY: lint black flake8 format format-and-lint unittest unittest-with-coverage coverage kodi-test kodi-test-look kodi-test-watchlist kodi-test-guild kodi-test-catalog kodi-test-folders kodi-test-continue kodi-test-playback kodi-test-playback-look kodi-test-tags kodi-test-maintenance kodi-test-auth kodi-test-signed-out kodi-test-parental zip
+.PHONY: lint black flake8 format format-and-lint unittest unittest-with-coverage coverage kodi-test kodi-test-look kodi-test-watchlist kodi-test-guild kodi-test-catalog kodi-test-folders kodi-test-discover kodi-test-continue kodi-test-playback kodi-test-playback-look kodi-test-tags kodi-test-maintenance kodi-test-auth kodi-test-signed-out kodi-test-parental zip
 .PHONY: lint-all test-all clean-all help
 
 # === HELP ===
@@ -26,6 +26,7 @@ help:
 	@echo "  kodi-test-guild   - Read Guild Voting in Kodi. Does not open a torch or send a vote"
 	@echo "  kodi-test-catalog - Open Movies, Series, and Dry Bar. Does not play"
 	@echo "  kodi-test-folders - Show and hide each folder setting, then put the settings back"
+	@echo "  kodi-test-discover - Open Discover and compare it with Angel. Does not play"
 	@echo "  kodi-test-continue - Read Continue Watching, then resume one in-progress title"
 	@echo "  kodi-test-playback - Play Kensuke's Kingdom from the start, then stop"
 	@echo "  kodi-test-playback-look - Same, and leave the picture up for a person"
@@ -72,6 +73,7 @@ KODI_WATCHLIST_TEST ?= watchlist
 KODI_GUILD_TEST ?= guild
 KODI_CATALOG_TEST ?= catalog
 KODI_FOLDERS_TEST ?= folders
+KODI_DISCOVER_TEST ?= discover
 KODI_CONTINUE_TEST ?= continue
 KODI_PLAYBACK_TEST ?= playback
 KODI_TAGS_TEST ?= title-tags
@@ -105,6 +107,11 @@ kodi-test-catalog:
 # Shows and hides each folder setting, then puts every setting back. Not part of unittest.
 kodi-test-folders:
 	KODI_FOLDERS_TEST="$(KODI_FOLDERS_TEST)" pytest $(TEST_DIRS)kodi/test_notices.py $(TEST_DIRS)kodi/test_folders_live.py -v
+
+# Opens Discover and compares the rows with Angel. Opens one ordinary rail, one
+# Top 10 rail, and the banner row. Does not play. Puts the folder settings back.
+kodi-test-discover:
+	KODI_DISCOVER_TEST="$(KODI_DISCOVER_TEST)" pytest $(TEST_DIRS)kodi/test_notices.py $(TEST_DIRS)kodi/test_discover_expect.py $(TEST_DIRS)kodi/test_discover_live.py -v
 
 # Reads Continue Watching, then resumes one in-progress title and stops. Not part of unittest.
 kodi-test-continue:

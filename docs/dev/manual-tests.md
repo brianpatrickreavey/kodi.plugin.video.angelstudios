@@ -63,13 +63,13 @@ Do not submit a vote from this list unless you mean to change your Guild ballot.
 | Folder and list | `make kodi-test-watchlist`. The folder follows its setting. The titles match the website. One title is saved and then removed. | 2026-11-20. The folder listed 3 titles in Angel's order. The check opened The Spy Next Door without playing it. It added Kensuke's Kingdom and then removed it. |
 | Play a saved title | Open one watchlist title and play it. The picture and audio play. This is the same kind of play as the Playback row. | Not run. This pass uses the Kensuke playback row for the picture. See the inventory. |
 
-## Top Picks
+## Discover
 
-The Kodi folder check shows and hides Top Picks For You. It does not open the folder. Opening it shows an OK dialog, and the script cannot press OK.
+The folder setting is off until the viewer turns it on. `make kodi-test-folders` shows and hides the row and does not open it. `make kodi-test-discover` turns Discover on, checks that it sits after Dry Bar Comedy Specials, and puts the settings back. It then opens Discover and compares the rows with Angel. It opens one ordinary rail, one Top 10 rail, and the banner row, including the next page when Angel has one. It opens the first movie, series, or special on the banner row. It does not play. Continue Watching and Watchlist rows inside Discover are compared with those main-menu lists while those settings are off. Coming Soon, In Theaters, and Cast Your Vote are not opened.
 
 | Check | What you should see | Last result |
 | --- | --- | --- |
-| Not available yet | Turn on Top Picks For You. Open it. Kodi says "Top Picks is not available yet." Press OK. Turn the setting off again. | Not run. The dialog blocks the script, and this pass does not open it. The unit check is `test_top_picks_menu_placeholder`. |
+| List and rows | `make kodi-test-discover`. The rows match Angel. Nothing plays. | 2026-11-28. Discover listed 38 rows in Angel's order. New Releases matched, including the next page. Top 10 Series listed 10 titles. Hero Banners opened DAVID. Continue Watching and Watchlist matched with those settings off. Cast Your Vote, In Theaters, and Coming Soon to Angel were not opened. Nothing played. |
 
 ## Session
 

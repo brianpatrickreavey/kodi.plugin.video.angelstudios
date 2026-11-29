@@ -52,7 +52,7 @@ _MENU_DEFAULTS = {
     "show_podcasts": False,
     "show_livestreams": False,
     "show_continue_watching": False,
-    "show_top_picks": False,
+    "show_discover": False,
     "show_other_content": False,
     "disable_cache": False,
 }

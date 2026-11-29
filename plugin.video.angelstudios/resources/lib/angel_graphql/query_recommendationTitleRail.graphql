@@ -1,0 +1,22 @@
+# Titles for a recommendation rail, including Top Picks For You.
+# railId is the id from the Discover row. Sign-in changes which id Angel uses.
+
+query recommendationTitleRail($railId: String!, $first: Int!, $after: String) {
+  recommendationTitleRail(input: { railId: $railId }) {
+    id
+    title
+    itemsConnection(first: $first, after: $after) {
+      edges {
+        node {
+          title {
+            ...DiscoverTitle
+          }
+        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+  }
+}

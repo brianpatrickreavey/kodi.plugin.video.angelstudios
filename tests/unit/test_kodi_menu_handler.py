@@ -69,16 +69,7 @@ class TestMainMenu:
             list_item_call = mock_list_item.call_args_list[i]
             assert list_item_call[1]["label"] == item["label"]
 
-        mock_end_dir.assert_called_once_with(1)
-
-    def test_top_picks_menu_placeholder(self, ui_interface):
-        ui, logger_mock, angel_interface_mock = ui_interface
-
-        with patch.object(ui, "show_error") as mock_show_error:
-            ui.top_picks_menu()
-
-        mock_show_error.assert_called_once_with("Top Picks is not available yet.")
-        logger_mock.info.assert_any_call("Top picks menu requested, but not yet implemented.")
+        mock_end_dir.assert_called_once_with(1, cacheToDisc=False)
 
     def test_main_menu_settings_error_defaults_enabled(self, mock_xbmc):
         """If settings read fails, menu defaults stay enabled."""
@@ -105,7 +96,7 @@ class TestMainMenu:
         assert len(ui.menu_handler.menu_items) == 4
         mock_add_item.assert_called()
         assert mock_add_item.call_count == len(ui.menu_handler.menu_items)
-        mock_end_dir.assert_called_once_with(1)
+        mock_end_dir.assert_called_once_with(1, cacheToDisc=False)
 
     def test_main_menu_non_bool_setting_falls_back_to_default(self, mock_xbmc):
         """Non-boolean setting values fall back to defaults."""

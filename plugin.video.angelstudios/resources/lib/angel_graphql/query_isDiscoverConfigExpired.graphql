@@ -1,0 +1,9 @@
+# True when the stored Discover id must be replaced. ttlExpiresAt is unused.
+# A network failure does not generate a new id.
+
+query isDiscoverConfigExpired($id: ID!) {
+  isDiscoverConfigExpired(id: $id) {
+    expired
+    ttlExpiresAt
+  }
+}

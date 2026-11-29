@@ -113,15 +113,28 @@ def test_continue_watching_menu_delegation(ui_interface):
     assert result is True
 
 
-def test_top_picks_menu_delegation(ui_interface):
-    """Test top_picks_menu delegates to menu_handler."""
+def test_discover_menu_delegation(ui_interface):
+    """Discover screens delegate to the menu handler."""
     ui = ui_interface
-    ui.menu_handler.top_picks_menu.return_value = None
+    ui.menu_handler.discover_menu.return_value = True
+    assert ui.discover_menu() is True
+    ui.menu_handler.discover_menu.assert_called_once_with()
 
-    result = ui.top_picks_menu()
+    ui.menu_handler.discover_rail.return_value = True
+    assert ui.discover_rail("rail-1", after="cursor", start="11") is True
+    ui.menu_handler.discover_rail.assert_called_once_with("rail-1", "cursor", "11")
 
-    ui.menu_handler.top_picks_menu.assert_called_once()
-    assert result is None
+    ui.menu_handler.discover_recommendations.return_value = True
+    assert ui.discover_recommendations("rail-2", after="cursor", start="11") is True
+    ui.menu_handler.discover_recommendations.assert_called_once_with("rail-2", "cursor", "11")
+
+    ui.menu_handler.discover_banners.return_value = True
+    assert ui.discover_banners("rail-3", after="cursor") is True
+    ui.menu_handler.discover_banners.assert_called_once_with("rail-3", "cursor")
+
+    ui.menu_handler.discover_unavailable.return_value = False
+    assert ui.discover_unavailable() is False
+    ui.menu_handler.discover_unavailable.assert_called_once_with()
 
 
 def test_play_episode_delegation(ui_interface):

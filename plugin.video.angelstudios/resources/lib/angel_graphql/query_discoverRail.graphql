@@ -1,0 +1,23 @@
+# Titles for one Discover rail, in Angel's order. TOP_10 uses the same list.
+# The menu adds the position from the edge index.
+
+query discoverRail($railId: ID!, $first: Int!, $after: String) {
+  discoverRail(railId: $railId) {
+    id
+    type
+    title
+    itemsConnection(first: $first, after: $after) {
+      edges {
+        node {
+          content {
+            ...DiscoverTitle
+          }
+        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+  }
+}

@@ -1,7 +1,7 @@
 """Ask Kodi to show and hide each folder setting.
 
 KODI_FOLDERS_TEST picks the name. The default is folders. The settings are
-put back when the check ends. Top Picks is not opened.
+put back when the check ends. Discover is not opened.
 
 Run this with `make kodi-test-folders` from the addon repo. A Kodi that is
 already open is left open. Angel has to be signed in.

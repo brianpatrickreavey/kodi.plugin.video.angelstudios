@@ -12,6 +12,7 @@ from selection import (  # noqa: E402
     AUTH,
     CATALOG,
     CONTINUE,
+    DISCOVER,
     FOLDERS,
     GUILD,
     LEAVES,
@@ -90,6 +91,7 @@ def test_other_bundles_are_not_part_of_the_caption_run():
     bundles = {
         "catalog": CATALOG,
         "folders": FOLDERS,
+        "discover": DISCOVER,
         "continue": CONTINUE,
         "playback": PLAYBACK,
         "title-tags": TITLE_TAGS,
