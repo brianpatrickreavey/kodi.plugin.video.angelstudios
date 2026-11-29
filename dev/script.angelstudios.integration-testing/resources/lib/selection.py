@@ -41,6 +41,17 @@ CATALOG = (
     "catalog-specials",
 )
 FOLDERS = ("folders-toggles",)
+# Not part of LEAVES. Opens Discover and compares it with Angel. Does not play.
+DISCOVER = (
+    "discover-order",
+    "discover-rows",
+    "discover-standard",
+    "discover-top10",
+    "discover-banners",
+    "discover-continue",
+    "discover-watchlist",
+    "discover-unavailable",
+)
 CONTINUE = (
     "continue-list",
     "resume-saved",
@@ -70,6 +81,7 @@ GROUPS = {
     "guild": GUILD,
     "catalog": CATALOG,
     "folders": FOLDERS,
+    "discover": DISCOVER,
     "continue": CONTINUE,
     "playback": PLAYBACK,
     "title-tags": TITLE_TAGS,

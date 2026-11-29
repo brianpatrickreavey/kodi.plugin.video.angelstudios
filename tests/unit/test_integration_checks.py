@@ -23,6 +23,7 @@ def test_caption_run_stays_the_caption_leaves():
     for name in (
         "catalog",
         "folders",
+        "discover",
         "continue",
         "playback",
         "title-tags",

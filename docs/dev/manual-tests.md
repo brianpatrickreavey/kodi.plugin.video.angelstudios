@@ -65,11 +65,11 @@ Do not submit a vote from this list unless you mean to change your Guild ballot.
 
 ## Discover
 
-The folder setting is off until the viewer turns it on. This pass does not open Discover. Unit checks cover the rows, the notices, and the stored list id.
+The folder setting is off until the viewer turns it on. `make kodi-test-folders` shows and hides the row and does not open it. `make kodi-test-discover` turns Discover on, checks that it sits after Dry Bar Comedy Specials, and puts the settings back. It then opens Discover and compares the rows with Angel. It opens one ordinary rail, one Top 10 rail, and the banner row, including the next page when Angel has one. It opens the first movie, series, or special on the banner row. It does not play. Continue Watching and Watchlist rows inside Discover are compared with those main-menu lists while those settings are off. Coming Soon, In Theaters, and Cast Your Vote are not opened.
 
 | Check | What you should see | Last result |
 | --- | --- | --- |
-| Not opened | Turn on Discover. The main menu shows Discover after Dry Bar Comedy Specials. This pass does not open it. | Not run. |
+| List and rows | `make kodi-test-discover`. The rows match Angel. Nothing plays. | Not run. |
 
 ## Session
 
