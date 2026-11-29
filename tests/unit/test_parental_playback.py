@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from resources.lib import parental
 from resources.lib.kodi_playback_handler import _WatchProgressPlayer
-from .unittest_data import MOCK_EPISODE_DATA, MOCK_PROJECT_DATA
+from .unittest_data import MOCK_EPISODE_DATA, MOCK_PROJECT_DATA, episode_data
 
 _SESSION_URL = "https://cdn.example/secret-session.mpd"
 
@@ -80,8 +80,9 @@ def test_signed_in_playback_uses_the_session_and_does_not_log_it(ui_interface):
 def test_the_episode_menu_opens_that_episodes_dialog(ui_interface):
     ui, _logger, angel = ui_interface
     _sign_in(angel)
-    episode = MOCK_EPISODE_DATA["episode"]
-    project = MOCK_EPISODE_DATA["project"]
+    sample = episode_data()
+    episode = sample["episode"]
+    project = sample["project"]
 
     with patch("xbmcgui.ListItem") as list_item_cls:
         row = MagicMock()
@@ -376,7 +377,7 @@ def test_play_remembers_the_row_until_the_picture_starts(ui_interface):
     _sign_in(angel)
     angel.create_streaming_session.return_value = _session()
     ui.playback_handler._catalog_content_type = "series"
-    episode = copy.deepcopy(MOCK_EPISODE_DATA)
+    episode = episode_data()
     episode["episode"]["subtitle"] = "The Serpent Strikes"
     episode["episode"]["description"] = "A plot."
     episode["episode"]["episodeNumber"] = 2

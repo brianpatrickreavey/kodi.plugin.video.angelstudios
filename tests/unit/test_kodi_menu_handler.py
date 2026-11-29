@@ -17,6 +17,7 @@ from .unittest_data import (
     MOCK_PROJECT_DATA,
     MOCK_EPISODE_DATA,
     TEST_EXCEPTION_MESSAGE,
+    episode_data,
 )
 
 parameterized_project_types = pytest.mark.parametrize(
@@ -1370,8 +1371,9 @@ class TestUtils:
         ui, logger_mock, angel_interface_mock = ui_interface
         mock_add_item, mock_end_dir, mock_list_item = mock_xbmc
 
-        episode = MOCK_EPISODE_DATA["episode"]
-        project = MOCK_EPISODE_DATA["project"]
+        sample = episode_data()
+        episode = sample["episode"]
+        project = sample["project"]
         stream_url = episode.get("source", {}).get("url", None)
 
         if not episode_available:
