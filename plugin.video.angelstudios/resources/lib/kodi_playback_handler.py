@@ -1013,9 +1013,10 @@ class KodiPlaybackHandler:
             project_name=self._parental_project_name,
             title_name=self._parental_title_name,
         )
-        if getattr(dialog, "panel", None) is None or dialog.panel.changed is not True:
+        panel = getattr(dialog, "panel", None)
+        if panel is None or getattr(panel, "restart", False) is not True:
             return
-        label = dialog.panel.control_label()
+        label = panel.control_label()
         self._parental_label = label
         self._set_parental_property(label)
         self._replace_with_session(player, guid, paused_at, label, monitor)
@@ -1049,6 +1050,7 @@ class KodiPlaybackHandler:
             # and the episode that was paused for the dialog stays paused.
             # StartOffset is seconds. Kodi opens the stream there. A seek
             # before the picture is up is ignored, which left playback at 0.
+            previous_file = getattr(player, "stream_file", None)
             player.stream_file = url
             player.av_started = False
             resume_at = _resume_seconds(paused_at)
@@ -1057,9 +1059,11 @@ class KodiPlaybackHandler:
             try:
                 player.play(url, item)
             except Exception as exc:
+                player.stream_file = previous_file
                 self.log.warning(f"The filtered stream did not start ({type(exc).__name__})")
                 return
             if not self._wait_for_replacement(player, monitor):
+                player.stream_file = previous_file
                 self.log.warning("The filtered stream did not start")
                 return
             player.paused = False

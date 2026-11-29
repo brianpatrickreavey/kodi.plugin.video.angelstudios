@@ -535,6 +535,7 @@ def test_a_rejected_restart_does_not_stop_the_watch(ui_interface):
     ui, logger, angel = ui_interface
     angel.create_streaming_session.return_value = _session()
     player = _ReplacePlayer()
+    player.stream_file = "https://cdn.example/already-playing.mpd"
 
     def reject(*_args):
         raise TypeError("Failed to convert to input type to either a std::string or a p.PlayList")
@@ -557,8 +558,80 @@ def test_a_rejected_restart_does_not_stop_the_watch(ui_interface):
     assert player.sought is None
     assert player.paused is True
     assert player.replacing is False
+    assert player.stream_file == "https://cdn.example/already-playing.mpd"
     assert "The filtered stream did not start (TypeError)" in " ".join(
         str(call.args[0]) for call in logger.warning.call_args_list if call.args
+    )
+
+
+def test_a_restart_that_never_starts_keeps_the_paused_stream(ui_interface):
+    ui, _logger, angel = ui_interface
+    angel.create_streaming_session.return_value = _session()
+    player = _ReplacePlayer()
+    player.stream_file = "https://cdn.example/already-playing.mpd"
+
+    def play(*args):
+        player.played = args
+        player.stopped = True
+        player.av_started = False
+
+    player.play = play
+    player.getPlayingFile = lambda: "https://cdn.example/already-playing.mpd"
+
+    with (
+        patch("xbmcgui.ListItem", return_value=MagicMock()),
+        patch.object(ui.playback_handler, "_prepare_session_item", return_value=True),
+        patch.object(ui.playback_handler, "_add_parental_menu"),
+    ):
+        ui.playback_handler._replace_with_session(
+            player,
+            "episode-guid-1",
+            57,
+            "Parental Controls",
+            _QuietMonitor(),
+        )
+
+    assert player.stream_file == "https://cdn.example/already-playing.mpd"
+    assert player.sought is None
+
+
+def test_discard_after_a_partial_save_does_not_restart(ui_interface):
+    ui, _logger, angel = ui_interface
+    player = _ReplacePlayer()
+    dialog = MagicMock()
+    dialog.panel.changed = True
+    dialog.panel.restart = False
+
+    with (
+        patch("parental_dialog.open_parental_dialog", return_value=dialog),
+        patch.object(ui.playback_handler, "_replace_with_session") as replace,
+    ):
+        ui.playback_handler._open_parental_controls(player, "episode-guid-1", _QuietMonitor())
+
+    replace.assert_not_called()
+    angel.create_streaming_session.assert_not_called()
+
+
+def test_a_finished_save_restarts_from_the_paused_second(ui_interface):
+    ui, _logger, _angel = ui_interface
+    player = _ReplacePlayer()
+    monitor = _QuietMonitor()
+    dialog = MagicMock()
+    dialog.panel.restart = True
+    dialog.panel.control_label.return_value = "Parental Controls (1 of 2 applied.)"
+
+    with (
+        patch("parental_dialog.open_parental_dialog", return_value=dialog),
+        patch.object(ui.playback_handler, "_replace_with_session") as replace,
+    ):
+        ui.playback_handler._open_parental_controls(player, "episode-guid-1", monitor)
+
+    replace.assert_called_once_with(
+        player,
+        "episode-guid-1",
+        57,
+        "Parental Controls (1 of 2 applied.)",
+        monitor,
     )
 
 

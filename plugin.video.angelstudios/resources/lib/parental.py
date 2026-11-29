@@ -525,6 +525,7 @@ class Panel:
         self.stack = []
         self._explicit = {}
         self._snapshot = {}
+        self.restart = False
 
     def heading_text(self):
         """Settings has no episode name. An episode dialog and the player do."""
@@ -623,13 +624,22 @@ class Panel:
         return [(category_id, skipped) for _, _, category_id, skipped in ranked]
 
     def mark_saved(self, category_id):
-        """One update reached Angel. A later failure can retry what is left."""
-        self._explicit.pop(category_id, None)
+        """One update reached Angel. A later failure can retry what is left.
+
+        The snapshot follows that save, including Angel's cascade. An edit that
+        has not been sent stays pending, so changing the saved row back is not
+        dropped on the next Save.
+        """
+        skipped = self._explicit.pop(category_id, None)
         self.changed = True
+        if skipped is None:
+            return
+        self._note_saved_choice(category_id, skipped is True)
 
     def finish_save(self, refetch):
         """Every pending edit was saved. Reload when Angel answers."""
         self.changed = True
+        self.restart = True
         fresh = None
         if callable(refetch):
             try:
@@ -643,6 +653,8 @@ class Panel:
             self.detail = view["detail"]
             self.preferences = view["preferences"]
             self.tree = build_tree(self.preferences)
+        else:
+            self.preferences = flatten_tree(self.tree)
         self._store_snapshot()
         self._keep_focus()
 
@@ -699,14 +711,54 @@ class Panel:
         if node is not None:
             walk(node.get("children"))
 
+    def _note_saved_choice(self, category_id, skipped):
+        """Record the choice Angel stored, and the same choice on each child."""
+        word = "skip" if skipped else "allow"
+        node = find_node(self.tree, category_id)
+
+        def walk(current):
+            if not isinstance(current, dict):
+                return
+            current_id = current.get("id")
+            if isinstance(current_id, str):
+                self._snapshot[current_id] = word
+            for child in current.get("children") or []:
+                walk(child)
+
+        if node is None:
+            self._snapshot[category_id] = word
+            return
+        walk(node)
+
     def _prune_explicit(self):
         choices = _choice_map(self.tree)
         for category_id in list(self._explicit):
+            if self._saved_subtree_differs(category_id, choices):
+                continue
             if choices.get(category_id) != self._snapshot.get(category_id):
                 continue
             if self._ancestor_would_overwrite(category_id):
                 continue
             self._explicit.pop(category_id, None)
+
+    def _saved_subtree_differs(self, category_id, choices):
+        """True when a child no longer matches the choice Angel last stored."""
+        node = find_node(self.tree, category_id)
+        if node is None:
+            return False
+
+        def walk(children):
+            for child in children or []:
+                if not isinstance(child, dict):
+                    continue
+                child_id = child.get("id")
+                if isinstance(child_id, str) and choices.get(child_id) != self._snapshot.get(child_id):
+                    return True
+                if walk(child.get("children")):
+                    return True
+            return False
+
+        return walk(node.get("children"))
 
     def _ancestor_would_overwrite(self, category_id):
         node = find_node(self.tree, category_id)

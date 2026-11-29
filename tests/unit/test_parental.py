@@ -250,6 +250,66 @@ def test_a_failed_refetch_cascades_the_saved_choice():
     assert panel.heading_text() == "Parental Controls For: Sound of Freedom"
 
 
+def test_a_saved_row_stays_pending_when_it_is_changed_back():
+    panel = parental.Panel()
+    panel.show_load(
+        _ready(
+            [
+                _item(id="a", displayTitle="A", skipped=False),
+                _item(id="b", displayTitle="B", skipped=False),
+            ]
+        )
+    )
+    panel.focus_id = "a"
+    assert panel.toggle_choice() is True
+    panel.focus_id = "b"
+    assert panel.toggle_choice() is True
+    panel.mark_saved("a")
+    panel.focus_id = "a"
+    assert panel.toggle_choice() is True
+    assert parental.row_choice(parental.find_node(panel.tree, "a")) == "allow"
+    assert panel.pending_updates() == [("b", True), ("a", False)]
+    assert panel.restart is False
+
+
+def test_a_mixed_parent_keeps_the_child_the_cascade_changed():
+    panel = parental.Panel()
+    panel.show_load(
+        _ready(
+            [
+                _item(id="root", displayTitle="Root", totalCount=3, skippedCount=1),
+                _item(id="a", displayTitle="A", parentId="root", skipped=True),
+                _item(id="b", displayTitle="B", parentId="root", skipped=False),
+                _item(id="c", displayTitle="C", parentId="root", skipped=False),
+            ]
+        )
+    )
+    panel.focus_id = "root"
+    assert panel.activate_focused() is True
+    assert panel.activate_focused() is True
+    panel.focus_id = "b"
+    assert panel.activate_focused() is True
+    assert parental.row_choice(parental.find_node(panel.tree, "root")) == "mixed"
+    assert parental.row_choice(parental.find_node(panel.tree, "c")) == "skip"
+    assert panel.pending_updates() == [("root", True), ("b", False)]
+
+    panel.focus_id = "c"
+    assert panel.activate_focused() is True
+    assert panel.pending_updates() == []
+
+
+def test_a_finished_save_keeps_the_new_count_when_the_reload_fails():
+    panel = parental.Panel()
+    panel.show_load(_ready([_item(id="action", displayTitle="Action", skippedCount=0, totalCount=4)]))
+    panel.focus_id = "action"
+    assert panel.toggle_choice() is True
+    panel.mark_saved("action")
+    panel.finish_save(lambda: {"network": True})
+    assert panel.restart is True
+    assert panel.control_label() == "Parental Controls (4 of 4 applied.)"
+    assert panel.pending_updates() == []
+
+
 def test_enter_keeps_edits_until_the_row_matches_what_was_loaded():
     panel = parental.Panel()
     panel.show_load(
@@ -905,6 +965,7 @@ def test_a_later_save_failure_keeps_the_earlier_update(monkeypatch):
     dialog.onClick(400)
     assert dialog._closed is False
     assert dialog.panel.changed is True
+    assert dialog.panel.restart is False
     assert dialog.panel.pending_updates() == [("b", True)]
     ui.angel_interface.update_parental_preference.side_effect = None
     ui.angel_interface.update_parental_preference.return_value = {
@@ -916,6 +977,7 @@ def test_a_later_save_failure_keeps_the_earlier_update(monkeypatch):
     calls = ui.angel_interface.update_parental_preference.call_args_list
     assert [call.args[0] for call in calls] == ["a", "b", "b"]
     assert dialog._closed is True
+    assert dialog.panel.restart is True
 
 
 def test_the_player_save_button_says_save_and_watch(monkeypatch):

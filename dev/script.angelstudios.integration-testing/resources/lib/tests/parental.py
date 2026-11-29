@@ -66,6 +66,7 @@ def parental_list(kodi):
     home = _home()
     home.setProperty(_CLOSE, "")
     home.setProperty(_STATE, "")
+    opened = False
     try:
         xbmc.executebuiltin(
             "RunPlugin(plugin://plugin.video.angelstudios/?action=parental_controls)",
@@ -74,25 +75,38 @@ def parental_list(kodi):
         state = kodi.wait(lambda: _settled(home), 30)
         if state == "error":
             kodi.check("parental-list", False, "The category list did not load.")
-            return
-        if state not in ("ready", "empty"):
+        elif state not in ("ready", "empty"):
             kodi.check("parental-list", False, "The category list did not open.")
-            return
-        if state == "ready" and not home.getProperty(_ROWS).strip():
+        elif state == "ready" and not home.getProperty(_ROWS).strip():
             kodi.check("parental-list", False, "The category list was empty.")
-            return
-        if _FAILED in home.getProperty("angel.parental.message"):
+        elif _FAILED in home.getProperty("angel.parental.message"):
             kodi.check("parental-list", False, "The category list reported a load failure.")
-            return
-        home.setProperty(_CLOSE, "1")
-        closed = kodi.wait(lambda: home.getProperty(_STATE) == "", 15)
-        if not closed:
-            kodi.check("parental-list", False, "The category list stayed open.")
-            return
-        kodi.check("parental-list", True, "The category list opened and closed. No choice was saved.")
+        else:
+            opened = True
     except Exception as exc:
         kodi.check("parental-list", False, f"The category list failed ({type(exc).__name__}).")
+    finally:
+        closed = _close_parental_list(kodi, home)
+    if not opened:
+        return
+    if closed:
+        kodi.check("parental-list", True, "The category list opened and closed. No choice was saved.")
+    else:
+        kodi.check("parental-list", False, "The category list stayed open.")
+
+
+def _close_parental_list(kodi, home):
+    """Close the dialog, then clear the request so the next dialog stays open."""
+    try:
         home.setProperty(_CLOSE, "1")
+        closed = kodi.wait(lambda: home.getProperty(_STATE) == "", 15)
+    except Exception:
+        closed = None
+    try:
+        home.setProperty(_CLOSE, "")
+    except Exception:
+        return False
+    return closed is True
 
 
 def _settled(home):
