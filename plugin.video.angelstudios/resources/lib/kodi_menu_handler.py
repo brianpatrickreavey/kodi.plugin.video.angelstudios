@@ -372,8 +372,8 @@ class KodiMenuHandler(MenuUtils):
             # Add to directory
             xbmcplugin.addDirectoryItem(self.handle, url, list_item, True)
 
-        # Finish directory
-        xbmcplugin.endOfDirectory(self.handle)
+        # Folder toggles change this list. A cached directory would keep the old rows.
+        xbmcplugin.endOfDirectory(self.handle, cacheToDisc=False)
 
     def _load_menu_items(self):
         """Load menu items using current settings each time the main menu is rendered."""

@@ -164,6 +164,7 @@ class TestMain:
         main.router(urlencode({"action": "settings"}), ui_mock)
 
         addon_mock.openSettings.assert_called_once()
+        main.xbmc.executebuiltin.assert_called_once_with("Container.Refresh")
 
     def test_router_watchlist_updates_pass_the_title_id(self):
         """Add and remove send the title id. A missing id is an empty string."""

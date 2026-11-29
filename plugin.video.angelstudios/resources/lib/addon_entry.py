@@ -27,6 +27,7 @@ sys.path.insert(0, lib_path)
 
 from urllib.parse import parse_qsl
 
+import xbmc  # type: ignore
 import xbmcaddon  # type: ignore
 import xbmcgui  # type: ignore
 
@@ -292,8 +293,9 @@ def router(paramstring, ui_interface, resume=False):
                 message = params.get("message", "This content is not available.")
                 ui_interface.show_error(message)
             elif params["action"] == "settings":
-                # Open addon settings dialog
+                # Open addon settings dialog, then reload the menu that opened it.
                 ADDON.openSettings()
+                xbmc.executebuiltin("Container.Refresh")
             elif params["action"] == "clear_cache":
                 logger.info("Settings: clear_cache button pressed")
                 ui_interface.clear_cache_with_notification()
