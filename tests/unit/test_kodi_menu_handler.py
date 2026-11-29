@@ -71,15 +71,6 @@ class TestMainMenu:
 
         mock_end_dir.assert_called_once_with(1)
 
-    def test_top_picks_menu_placeholder(self, ui_interface):
-        ui, logger_mock, angel_interface_mock = ui_interface
-
-        with patch.object(ui, "show_error") as mock_show_error:
-            ui.top_picks_menu()
-
-        mock_show_error.assert_called_once_with("Top Picks is not available yet.")
-        logger_mock.info.assert_any_call("Top picks menu requested, but not yet implemented.")
-
     def test_main_menu_settings_error_defaults_enabled(self, mock_xbmc):
         """If settings read fails, menu defaults stay enabled."""
         import xbmcaddon

@@ -1,7 +1,7 @@
 """Show and hide each folder setting, then put the settings back.
 
 Other Content is turned on as well. It does not add a main-menu row.
-Top Picks is not opened. That dialog is in docs/dev/manual-tests.md.
+Discover is not opened. The list itself is in docs/dev/manual-tests.md.
 """
 
 from listing import directory, has_entry, public_error, rows, video_addon
@@ -15,7 +15,7 @@ _TOGGLES = (
     ("show_podcasts", "Podcasts", "podcast_menu"),
     ("show_livestreams", "Livestreams", "livestream_menu"),
     ("show_continue_watching", "Continue Watching", "continue_watching_menu"),
-    ("show_top_picks", "Top Picks For You", "top_picks_menu"),
+    ("show_discover", "Discover", "discover_menu"),
     ("show_watchlist", "Watchlist", "watchlist_menu"),
 )
 

@@ -19,7 +19,7 @@ Manual rows live in `docs/dev/manual-tests.md`.
 | Livestreams | Same as Podcasts. The default is off. | `make kodi-test-folders` shows the row, hides it, and puts the setting back. The folder is not opened. | A person does not have to open Livestreams. The check is the menu row. |
 | Continue Watching | `tests/unit/test_kodi_ui_interface_coverage.py` builds the rows. `test_continue_watching_does_not_seek` says the menu link does not seek. The link leaves `content_type` empty. | `make kodi-test-continue` compares the folder with Angel, then resumes one in-progress title through the catalog link and stops. | The clock is the Kodi result. A person does not have to read a resume dialog. |
 | Watchlist | `tests/unit/test_watchlist.py`. | `make kodi-test-watchlist`. One check saves a title and removes it. Nothing is played. | Watchlist section. The picture is the Playback row. |
-| Top Picks For You | `test_top_picks_menu_placeholder` expects "Top Picks is not available yet." | `make kodi-test-folders` shows and hides the row. It does not open the folder. Opening it is an OK dialog the script cannot press. | Top Picks section. Not opened this pass. |
+| Discover | `tests/unit/test_discover.py` builds the rows, the notices, and the stored list id. | `make kodi-test-folders` shows and hides the row. It does not open the folder. | Discover section. Not opened this pass. |
 | Guild Voting | `tests/unit/test_guild_voting.py`. Questions, the unplayable torch, replay, and Widevine are covered there. | `make kodi-test-guild` reads the menu and the torch list. It does not open a torch or send a vote. | Guild Voting section. This pass plays one torch and chooses No. It does not send a vote, install Widevine, or empty the ballot. |
 | Settings | `test_settings_and_logout_do_not_refresh`. Opening settings does not sign in. | No Kodi check. `openSettings` is a dialog the script cannot close. | The session row is the part a person has to read. The settings screen itself is not a separate row. |
 
@@ -44,6 +44,8 @@ Manual rows live in `docs/dev/manual-tests.md`.
 | Username (`username`) | Saved login name. | `tests/unit/test_angel_authentication.py` stores it. `tests/unit/test_main.py` uses it to refresh. | `make kodi-test-auth` and `make kodi-test-signed-out` use it. The checks do not print it. | The session dialog shows the email. That dialog is not opened this pass. |
 | Password (`password`) | Saved password. | The same store tests. | The same two targets. The password is not written into the result. Sign-out keeps a recovery file at `/tmp/plugin.video.angelstudios.login-recovery.json` until sign-in works again, then deletes it. | Not a manual row. |
 | JWT Token (`jwt_token`) | Hidden setting. Level 4. | The session store tests. | `make kodi-test-auth` clears it and expects a new token before Movies opens. | Not a viewer control. |
+| Discover config id (`discover_config_id`) | Hidden setting. Level 4. The last Discover list id. | `tests/unit/test_discover.py` | No Kodi check. Clearing the cache does not drop it. | Not a viewer control. |
+| Discover config viewer (`discover_config_viewer`) | Hidden setting. Level 4. Which viewer that id belongs to. | `tests/unit/test_discover.py` | No Kodi check. | Not a viewer control. |
 | Token refresh buffer (`expiry_buffer_hours`) | How early a token counts as expired. | `tests/unit/test_angel_authentication.py` | No Kodi check. Proving it means waiting until the buffer. | Not a manual row. |
 | Show Angel Studios Session details (`show_auth_details`) | Opens the session text viewer. Does not sign in. | `test_router_show_information` and `test_session_details_do_not_refresh` | No Kodi check. The text viewer blocks the script. | Session section. Not opened this pass. |
 | Movies (`show_movies`) | Shows or hides Movies. Default on. | `test_main_menu_respects_setting_toggle_off` | `make kodi-test-folders` | The menu row is the check. |
@@ -52,7 +54,7 @@ Manual rows live in `docs/dev/manual-tests.md`.
 | Podcasts (`show_podcasts`) | Default off. | Same menu tests. | `make kodi-test-folders` | The menu row is the check. |
 | Livestreams (`show_livestreams`) | Default off. | Same menu tests. | `make kodi-test-folders` | The menu row is the check. |
 | Continue Watching (`show_continue_watching`) | Shows or hides the folder. | Same menu tests. | `make kodi-test-folders` | The menu row is the check. The list itself is `make kodi-test-continue`. |
-| Top Picks For You (`show_top_picks`) | Default off. | `test_top_picks_menu_placeholder` | `make kodi-test-folders` shows and hides the row. | Top Picks section. |
+| Discover (`show_discover`) | Default off. | `tests/unit/test_discover.py` | `make kodi-test-folders` shows and hides the row. | Discover section. |
 | Other Content (`show_other_content`) | Default off. The setting does not add a main-menu row. | No unit check asserts the missing row. The menu builder has no entry for this setting. | `make kodi-test-folders` turns it on and checks that no Other Content row appears, then puts it back. | Not a manual row. There is nothing to see. |
 | Watchlist (`show_watchlist`) | Default off. | `tests/unit/test_watchlist.py` | `make kodi-test-watchlist` and `make kodi-test-folders` | Watchlist section. |
 | Use InputStream Adaptive (`use_isa`) | Default on. Streams use it. | The playback handler tests. | `make kodi-test-playback` starts a stream. The check does not turn this off. | Not a separate row. Turning it off would stop playback. |
@@ -86,5 +88,5 @@ Manual rows live in `docs/dev/manual-tests.md`.
 - Real vote, and the list after that vote. No torch was named. This pass does not send a vote.
 - Already voted on playback. `make kodi-test-guild` checks that the row is first and does not open it.
 - Not a Guild member. This pass has no second account.
-- Top Picks dialog and the session text viewer. Both block the script. The unit checks name the words and the session lines.
+- The session text viewer. It blocks the script. The unit checks name the session lines.
 - Torch quality on the picture. Proving the rung means playing a torch far enough to compare it. This pass stops one torch only to see the questions, and it does not compare rungs.

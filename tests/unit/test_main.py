@@ -207,6 +207,47 @@ class TestMain:
         )
         ui_mock.play_episode.assert_called_once_with("guid", "slug", content_type="", resume=True)
 
+    def test_router_discover_passes_the_rail_cursor_and_start(self):
+        """Discover rail pages keep the cursor and the first-edge index."""
+        main = _fresh_main_module()
+        ui_mock = MagicMock()
+
+        main.router(
+            urlencode(
+                {
+                    "action": "discover_rail",
+                    "rail_id": "rail-1",
+                    "after": "cursor",
+                    "start": "11",
+                }
+            ),
+            ui_mock,
+        )
+        ui_mock.discover_rail.assert_called_once_with("rail-1", after="cursor", start="11")
+
+        ui_mock.reset_mock()
+        main.router(
+            urlencode(
+                {
+                    "action": "discover_recommendations",
+                    "rail_id": "rail-2",
+                    "after": "cursor",
+                    "start": "11",
+                }
+            ),
+            ui_mock,
+        )
+        ui_mock.discover_recommendations.assert_called_once_with(
+            "rail-2", after="cursor", start="11"
+        )
+
+        ui_mock.reset_mock()
+        main.router(
+            urlencode({"action": "discover_banners", "rail_id": "rail-3", "after": "cursor"}),
+            ui_mock,
+        )
+        ui_mock.discover_banners.assert_called_once_with("rail-3", after="cursor")
+
     def test_router_voted_torch_passes_the_cursor_and_id(self):
         """Already voted on keeps the page cursor and plays one torch by id."""
         main = _fresh_main_module()
@@ -269,6 +310,25 @@ class TestMain:
         main.main()
 
         ui.main_menu.assert_called_once_with()
+        main.AuthenticationCore.return_value.ensure_valid_session.assert_not_called()
+
+    def test_discover_opens_without_credentials(self, monkeypatch):
+        """An empty login still opens Discover and does not sign the viewer in."""
+        main = _fresh_main_module()
+        monkeypatch.setattr(main, "USERNAME", "")
+        monkeypatch.setattr(main, "PASSWORD", "")
+        ui = MagicMock()
+        monkeypatch.setattr(main, "KodiUIInterface", MagicMock(return_value=ui))
+        monkeypatch.setattr(main, "AuthenticationCore", MagicMock())
+        monkeypatch.setattr(main, "AngelStudiosInterface", MagicMock())
+        dialog = MagicMock()
+        monkeypatch.setattr(main.xbmcgui, "Dialog", MagicMock(return_value=dialog))
+        monkeypatch.setattr(sys, "argv", ["plugin://", "1", "?action=discover_menu"])
+
+        main.main()
+
+        ui.discover_menu.assert_called_once_with()
+        dialog.ok.assert_not_called()
         main.AuthenticationCore.return_value.ensure_valid_session.assert_not_called()
 
     def test_playback_and_parental_controls_open_without_credentials(self, monkeypatch):

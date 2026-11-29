@@ -1,0 +1,8 @@
+# Ask Angel for a Discover list id. Signed-out sends no Authorization header.
+# The id is opaque. A later getDiscoverConfig call reads the rows.
+
+mutation generateDiscoverConfig {
+  generateDiscoverConfig(input: {}) {
+    id
+  }
+}

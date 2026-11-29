@@ -243,12 +243,12 @@ msgid "Show Continue Watching on the main menu"
 msgstr "Show Continue Watching on the main menu"
 
 msgctxt "#30322"
-msgid "Top Picks For You"
-msgstr "Top Picks For You"
+msgid "Discover"
+msgstr "Discover"
 
 msgctxt "#30323"
-msgid "Show Top Picks on the main menu"
-msgstr "Show Top Picks on the main menu"
+msgid "Show Discover on the main menu."
+msgstr "Show Discover on the main menu."
 
 msgctxt "#30324"
 msgid "Other Content"

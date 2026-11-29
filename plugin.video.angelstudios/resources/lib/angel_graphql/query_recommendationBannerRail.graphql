@@ -1,0 +1,29 @@
+# Hero banners for one Discover row. Each banner opens the project's catalog
+# screen. A banner with no project slug or name is left out.
+
+query recommendationBannerRail($railId: String!, $first: Int!, $after: String) {
+  recommendationBannerRail(input: { railId: $railId }) {
+    id
+    title
+    itemsConnection(first: $first, after: $after) {
+      edges {
+        node {
+          banner {
+            project {
+              slug
+              name
+              projectType
+              title {
+                __typename
+              }
+            }
+          }
+        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+  }
+}

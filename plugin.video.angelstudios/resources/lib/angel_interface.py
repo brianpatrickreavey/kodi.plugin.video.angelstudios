@@ -19,6 +19,7 @@ from typing import Any, Optional
 import angel_authentication
 import requests
 import angel_utils
+import discover
 import parental
 
 # Import Authentication exceptions
@@ -54,6 +55,10 @@ _TORCH_STREAMING_ARGS = {
 
 _ALIGNMENT_VALUES = ("SUPPORTS", "HINDERS", "NEUTRAL")
 _INTEREST_VALUES = ("INTERESTED", "SOMEWHAT_INTERESTED", "NOT_INTERESTED")
+
+
+class _DiscoverSessionError(Exception):
+    """The viewer could not be identified. Discover must not guess signed-out."""
 
 
 def _viewer_profile_id(token: str) -> Optional[str]:
@@ -1335,6 +1340,177 @@ class AngelStudiosInterface:
             if isinstance(e, Exception) and "Request timeout" in str(e):
                 raise
             return {}
+
+    def load_discover_config(self, stored_id: Any, stored_viewer: Any) -> Optional[dict[str, Any]]:
+        """The Discover rows for this viewer.
+
+        None means the load failed. An empty rows list is a successful load
+        with nothing to show. The stored id is reused only when it belongs to
+        this viewer and Angel says it is not expired.
+        """
+        try:
+            viewer = self._discover_viewer_key()
+        except _DiscoverSessionError:
+            return None
+        config_id = stored_id.strip() if isinstance(stored_id, str) else ""
+        viewer_key = stored_viewer.strip() if isinstance(stored_viewer, str) else ""
+        if config_id and viewer_key == viewer:
+            expired = self._discover_config_expired(config_id)
+            if expired is None:
+                return None
+            if expired:
+                config_id = ""
+        else:
+            config_id = ""
+        if not config_id:
+            generated = self._generate_discover_id()
+            if not generated:
+                return None
+            config_id = generated
+        rows = self._discover_config_rows(config_id)
+        if rows is None:
+            return None
+        return {"id": config_id, "viewer": viewer, "rows": rows}
+
+    def load_discover_rail(
+        self, rail_id: str, after: Optional[str] = None, start: int = 1
+    ) -> Optional[dict[str, Any]]:
+        """One page of a Discover rail. TOP_10 numbering starts at start."""
+        data = self._discover_named_query("discoverRail", rail_id, after)
+        if data is None:
+            return None
+        if not isinstance(start, int) or isinstance(start, bool) or start < 1:
+            start = 1
+        return discover.parse_rail_page(data.get("discoverRail"), start)
+
+    def load_discover_recommendations(
+        self, rail_id: str, after: Optional[str] = None, start: int = 1
+    ) -> Optional[dict[str, Any]]:
+        """One page of a recommendation rail, including Top Picks For You."""
+        data = self._discover_named_query("recommendationTitleRail", rail_id, after)
+        if data is None:
+            return None
+        if not isinstance(start, int) or isinstance(start, bool) or start < 1:
+            start = 1
+        return discover.parse_recommendation_page(data.get("recommendationTitleRail"), start)
+
+    def load_discover_banners(
+        self, rail_id: str, after: Optional[str] = None
+    ) -> Optional[dict[str, Any]]:
+        """One page of hero banners."""
+        data = self._discover_named_query("recommendationBannerRail", rail_id, after)
+        if data is None:
+            return None
+        return discover.parse_banner_page(data.get("recommendationBannerRail"))
+
+    def _discover_named_query(
+        self, operation: str, rail_id: str, after: Optional[str]
+    ) -> Optional[dict[str, Any]]:
+        if not isinstance(rail_id, str) or not rail_id:
+            return None
+        try:
+            self._discover_viewer_key()
+        except _DiscoverSessionError:
+            return None
+        cursor = after if isinstance(after, str) and after else None
+        return self._discover_query(
+            operation,
+            {"railId": rail_id, "first": discover.RAIL_PAGE_SIZE, "after": cursor},
+        )
+
+    def _discover_viewer_key(self) -> str:
+        """signed-out, the JWT sub, or signed-in when the token has no sub.
+
+        A signed-in session that cannot be refreshed fails the load. This does
+        not switch that viewer to the signed-out list.
+        """
+        try:
+            signed_in = self.auth_core.validate_session() is True
+        except Exception as exc:
+            self.log.error(f"Discover session check failed ({type(exc).__name__})")
+            raise _DiscoverSessionError from exc
+        if not signed_in:
+            self._apply_auth_headers(None)
+            return "signed-out"
+        try:
+            self.auth_core.ensure_valid_session()
+        except Exception as exc:
+            self.log.error(f"Discover session refresh failed ({type(exc).__name__})")
+            raise _DiscoverSessionError from exc
+        token = self.auth_core.session_store.get_token()
+        if not isinstance(token, str) or not token:
+            self.log.error("Discover session had no token after refresh")
+            raise _DiscoverSessionError
+        self._apply_auth_headers(token)
+        profile_id = _viewer_profile_id(token)
+        if profile_id:
+            return profile_id
+        return "signed-in"
+
+    def _discover_config_expired(self, config_id: str) -> Optional[bool]:
+        data = self._discover_query("isDiscoverConfigExpired", {"id": config_id})
+        if data is None:
+            return None
+        payload = data.get("isDiscoverConfigExpired")
+        if not isinstance(payload, dict):
+            return None
+        expired = payload.get("expired")
+        if not isinstance(expired, bool):
+            return None
+        return expired
+
+    def _generate_discover_id(self) -> Optional[str]:
+        data = self._discover_query("generateDiscoverConfig", {})
+        if data is None:
+            return None
+        payload = data.get("generateDiscoverConfig")
+        if not isinstance(payload, dict):
+            return None
+        new_id = payload.get("id")
+        if isinstance(new_id, str) and new_id.strip():
+            return new_id.strip()
+        return None
+
+    def _discover_config_rows(self, config_id: str) -> Optional[list[dict[str, Any]]]:
+        rows: list[dict[str, Any]] = []
+        after: Optional[str] = None
+        for _ in range(discover.MAX_CONFIG_PAGES):
+            data = self._discover_query(
+                "getDiscoverConfig",
+                {"id": config_id, "first": discover.DISCOVER_PAGE_SIZE, "after": after},
+            )
+            if data is None:
+                return None
+            page = discover.parse_config_page(data.get("getDiscoverConfig"))
+            if page is None:
+                return None
+            page_rows = page.get("rows")
+            if isinstance(page_rows, list):
+                for row in page_rows:
+                    if isinstance(row, dict):
+                        rows.append(row)
+            if page.get("has_next") is not True:
+                return rows
+            cursor = page.get("end_cursor")
+            if not isinstance(cursor, str) or not cursor:
+                return rows
+            after = cursor
+        self.log.warning("Discover config still has more rows after 10 pages")
+        return rows
+
+    def _discover_query(
+        self, operation: str, variables: dict[str, Any]
+    ) -> Optional[dict[str, Any]]:
+        outcome = self._graphql_result(operation, variables, require_auth=False)
+        if not isinstance(outcome, dict) or outcome.get("network"):
+            return None
+        errors = outcome.get("errors")
+        if isinstance(errors, list) and errors:
+            return None
+        data = outcome.get("data")
+        if not isinstance(data, dict):
+            return None
+        return data
 
     def session_check(self):
         """Check if the session is authenticated and valid"""

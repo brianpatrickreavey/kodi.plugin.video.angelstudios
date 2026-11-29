@@ -63,13 +63,13 @@ Do not submit a vote from this list unless you mean to change your Guild ballot.
 | Folder and list | `make kodi-test-watchlist`. The folder follows its setting. The titles match the website. One title is saved and then removed. | 2026-11-20. The folder listed 3 titles in Angel's order. The check opened The Spy Next Door without playing it. It added Kensuke's Kingdom and then removed it. |
 | Play a saved title | Open one watchlist title and play it. The picture and audio play. This is the same kind of play as the Playback row. | Not run. This pass uses the Kensuke playback row for the picture. See the inventory. |
 
-## Top Picks
+## Discover
 
-The Kodi folder check shows and hides Top Picks For You. It does not open the folder. Opening it shows an OK dialog, and the script cannot press OK.
+The folder setting is off until the viewer turns it on. This pass does not open Discover. Unit checks cover the rows, the notices, and the stored list id.
 
 | Check | What you should see | Last result |
 | --- | --- | --- |
-| Not available yet | Turn on Top Picks For You. Open it. Kodi says "Top Picks is not available yet." Press OK. Turn the setting off again. | Not run. The dialog blocks the script, and this pass does not open it. The unit check is `test_top_picks_menu_placeholder`. |
+| Not opened | Turn on Discover. The main menu shows Discover after Dry Bar Comedy Specials. This pass does not open it. | Not run. |
 
 ## Session
 

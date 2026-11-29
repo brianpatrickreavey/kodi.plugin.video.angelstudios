@@ -124,6 +124,13 @@ _ACTIONS_WITHOUT_CREDENTIALS = {
     "install_widevine",
     "play_episode",
     "parental_controls",
+    # Discover reads a signed-out list when no login is saved. It does not
+    # open the login dialog just to show the rows.
+    "discover_menu",
+    "discover_rail",
+    "discover_recommendations",
+    "discover_banners",
+    "discover_unavailable",
 }
 
 # These actions do not read the catalog or the Guild. Signing in first would
@@ -178,6 +185,7 @@ def router(paramstring, ui_interface, resume=False):
     - Series
     - Movies
     - Dry Bar Comedy Specials
+    - Discover
     - Podcasts
     - Livestreams
     - Currently Watching
@@ -218,9 +226,27 @@ def router(paramstring, ui_interface, resume=False):
                 # Show Continue Watching with optional pagination cursor
                 after = params.get("after")
                 ui_interface.continue_watching_menu(after=after)
-            elif params["action"] == "top_picks_menu":
-                # Show Top Picks (placeholder)
-                ui_interface.top_picks_menu()
+            elif params["action"] == "discover_menu":
+                ui_interface.discover_menu()
+            elif params["action"] == "discover_rail":
+                ui_interface.discover_rail(
+                    params.get("rail_id", ""),
+                    after=params.get("after"),
+                    start=params.get("start"),
+                )
+            elif params["action"] == "discover_recommendations":
+                ui_interface.discover_recommendations(
+                    params.get("rail_id", ""),
+                    after=params.get("after"),
+                    start=params.get("start"),
+                )
+            elif params["action"] == "discover_banners":
+                ui_interface.discover_banners(
+                    params.get("rail_id", ""),
+                    after=params.get("after"),
+                )
+            elif params["action"] == "discover_unavailable":
+                ui_interface.discover_unavailable()
             elif params["action"] == "guild_voting_menu":
                 ui_interface.guild_voting_menu()
             elif params["action"] == "guild_voted_menu":

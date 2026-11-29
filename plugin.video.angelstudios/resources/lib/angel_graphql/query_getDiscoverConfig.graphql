@@ -1,0 +1,58 @@
+# One page of Discover rows. Titles inside a rail are loaded when that rail
+# is opened. after is null on the first page.
+
+query getDiscoverConfig($id: ID!, $first: Int!, $after: String) {
+  getDiscoverConfig(id: $id) {
+    id
+    itemsConnection(first: $first, after: $after) {
+      edges {
+        node {
+          __typename
+          ... on DiscoverRail {
+            id
+            type
+            title
+          }
+          ... on DiscoverFeaturedTitle {
+            id
+            content {
+              ...DiscoverTitle
+            }
+          }
+          ... on RecommendationTitleRail {
+            id
+            title
+          }
+          ... on RecommendationBannerRail {
+            id
+            title
+          }
+          ... on ContinueWatchingRail {
+            id
+            title
+          }
+          ... on UserDefaultWatchListRail {
+            id
+            title
+          }
+          ... on ComingSoonRail {
+            id
+            title
+          }
+          ... on TheatricalRail {
+            id
+            title
+          }
+          ... on GuildTorchVotingRail {
+            id
+            title
+          }
+        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+  }
+}

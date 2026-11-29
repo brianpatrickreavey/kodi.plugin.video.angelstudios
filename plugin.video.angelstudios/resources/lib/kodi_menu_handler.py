@@ -11,6 +11,8 @@ import xbmc  # type: ignore
 import xbmcgui  # type: ignore
 import xbmcplugin  # type: ignore
 
+import discover
+
 from kodi_utils import timed, TimedBlock
 from watch_progress import (
     apply_saved_position,
@@ -48,6 +50,21 @@ _DRM_NOT_INSTALLED = (
     "This torch is protected by DRM. Widevine was not installed. "
     "Install it from the addon settings, under Install Widevine."
 )
+
+
+def _discover_start(value):
+    """The 1-based index of the first rail edge on this page."""
+    if isinstance(value, bool):
+        return 1
+    if isinstance(value, int) and value >= 1:
+        return value
+    if isinstance(value, str):
+        text = value.strip()
+        if text.isdigit():
+            number = int(text)
+            if number >= 1:
+                return number
+    return 1
 
 
 def _choice_index(values, saved):
@@ -256,7 +273,7 @@ class KodiMenuHandler(MenuUtils):
             "show_podcasts": False,
             "show_livestreams": False,
             "show_continue_watching": False,
-            "show_top_picks": False,
+            "show_discover": False,
             "show_watchlist": False,
         }
 
@@ -285,19 +302,12 @@ class KodiMenuHandler(MenuUtils):
                 "description": "Browse Dry Bar Comedy Specials",
                 "icon": "DefaultAddonLyrics.png",  # Microphone icon, best we could do
             },
-            "show_podcasts": {
-                "label": "Podcasts",
+            "show_discover": {
+                "label": "Discover",
                 "content_type": "video",
-                "action": "podcast_menu",
-                "description": "Browse Podcast content",
-                "icon": "DefaultMusicSources.png",
-            },
-            "show_livestreams": {
-                "label": "Livestreams",
-                "content_type": "video",
-                "action": "livestream_menu",
-                "description": "Browse Livestream content",
-                "icon": "DefaultPVRGuide.png",
+                "action": "discover_menu",
+                "description": "Browse Discover",
+                "icon": "DefaultMusicTop100.png",
             },
             "show_continue_watching": {
                 "label": "Continue Watching",
@@ -313,12 +323,19 @@ class KodiMenuHandler(MenuUtils):
                 "description": "Browse your saved watchlist items",
                 "icon": "DefaultVideoPlaylists.png",
             },
-            "show_top_picks": {
-                "label": "Top Picks For You",
+            "show_podcasts": {
+                "label": "Podcasts",
                 "content_type": "video",
-                "action": "top_picks_menu",
-                "description": "Browse top picks for you",
-                "icon": "DefaultMusicTop100.png",
+                "action": "podcast_menu",
+                "description": "Browse Podcast content",
+                "icon": "DefaultMusicSources.png",
+            },
+            "show_livestreams": {
+                "label": "Livestreams",
+                "content_type": "video",
+                "action": "livestream_menu",
+                "description": "Browse Livestream content",
+                "icon": "DefaultPVRGuide.png",
             },
         }
 
@@ -376,8 +393,10 @@ class KodiMenuHandler(MenuUtils):
             if enabled:
                 self.menu_items.append(item)
 
-        # Guild Voting is not a setting. It sits above Settings only while the
-        # saved token is still valid. This check does not log the viewer in.
+        # Guild Voting is not a folder setting. It stays directly above Settings
+        # while the saved token is valid. Search (issue 8) and Playlists (issue 6)
+        # are inserted before this item. When Guild Voting is hidden, Playlists is
+        # the item directly above Settings. This check does not log the viewer in.
         if self._guild_session_is_valid():
             self.menu_items.append(
                 {
@@ -850,10 +869,194 @@ class KodiMenuHandler(MenuUtils):
 
         return True
 
-    def top_picks_menu(self):
-        """Placeholder for top picks until API support is added."""
-        self.log.info("Top picks menu requested, but not yet implemented.")
-        self.parent.show_error("Top Picks is not available yet.")
+    def discover_menu(self):
+        """List the Discover rows Angel returns for this viewer."""
+        interface = getattr(self.parent, "angel_interface", None)
+        loader = getattr(interface, "load_discover_config", None) if interface else None
+        if not callable(loader):
+            self.parent.show_error(discover.FAILED_MESSAGE)
+            return False
+        try:
+            result = loader(
+                self._discover_setting(discover.CONFIG_ID_SETTING),
+                self._discover_setting(discover.CONFIG_VIEWER_SETTING),
+            )
+        except Exception as exc:
+            self.log.error(f"Discover failed to load ({type(exc).__name__})")
+            result = None
+        if not isinstance(result, dict) or not isinstance(result.get("rows"), list):
+            self.parent.show_error(discover.FAILED_MESSAGE)
+            return False
+        config_id = result.get("id")
+        viewer = result.get("viewer")
+        if isinstance(config_id, str) and config_id and isinstance(viewer, str) and viewer:
+            self._remember_discover_config(config_id, viewer)
+        rows = result["rows"]
+        if not rows:
+            self.parent.show_notification(discover.EMPTY_MESSAGE)
+            xbmcplugin.endOfDirectory(self.handle)
+            return True
+        xbmcplugin.setContent(self.handle, "videos")
+        for row in rows:
+            if isinstance(row, dict):
+                self._add_discover_row(row)
+        xbmcplugin.endOfDirectory(self.handle)
+        return True
+
+    def discover_rail(self, rail_id, after=None, start=None):
+        """Open one Discover rail. TOP_10 labels keep counting across pages."""
+        return self._open_discover_page(
+            "load_discover_rail", "discover_rail", rail_id, after, start, True
+        )
+
+    def discover_recommendations(self, rail_id, after=None, start=None):
+        """Open a recommendation rail, including Top Picks For You."""
+        return self._open_discover_page(
+            "load_discover_recommendations",
+            "discover_recommendations",
+            rail_id,
+            after,
+            start,
+            True,
+        )
+
+    def discover_banners(self, rail_id, after=None):
+        """Open the hero banners for one Discover row."""
+        return self._open_discover_page(
+            "load_discover_banners",
+            "discover_banners",
+            rail_id,
+            after,
+            None,
+            False,
+        )
+
+    def discover_unavailable(self):
+        """Coming Soon, In Theaters, and Cast Your Vote are not lists yet."""
+        self.parent.show_error(discover.UNAVAILABLE_MESSAGE)
+        xbmcplugin.setResolvedUrl(self.handle, False, xbmcgui.ListItem())
+        return False
+
+    def _discover_setting(self, key):
+        try:
+            value = self.parent.addon.getSettingString(key)
+        except Exception as exc:
+            self.log.warning(f"Could not read {key} ({type(exc).__name__})")
+            return ""
+        if isinstance(value, str):
+            return value
+        return ""
+
+    def _remember_discover_config(self, config_id, viewer):
+        try:
+            self.parent.addon.setSettingString(discover.CONFIG_ID_SETTING, config_id)
+            self.parent.addon.setSettingString(discover.CONFIG_VIEWER_SETTING, viewer)
+        except Exception as exc:
+            self.log.warning(f"Could not save the Discover config id ({type(exc).__name__})")
+
+    def _discover_url(self, action, **params):
+        query = {"base_url": self.kodi_url, "action": action}
+        for key, value in params.items():
+            if isinstance(value, str) and value:
+                query[key] = value
+        return self.create_plugin_url(**query)
+
+    def _add_discover_folder(self, label, action, **params):
+        list_item = xbmcgui.ListItem(label=label)
+        list_item.getVideoInfoTag().setPlot(label)
+        url = self._discover_url(action, **params)
+        xbmcplugin.addDirectoryItem(self.handle, url, list_item, True)
+
+    def _add_discover_title(self, item):
+        label = item.get("label") if isinstance(item.get("label"), str) else ""
+        list_item = xbmcgui.ListItem(label=label)
+        list_item.getVideoInfoTag().setPlot(label)
+        if item.get("is_folder") is not True:
+            list_item.setProperty("IsPlayable", "true")
+        params = {}
+        for key in ("content_type", "project_slug", "episode_guid", "season_id"):
+            value = item.get(key)
+            if isinstance(value, str) and value:
+                params[key] = value
+        url = self._discover_url(item.get("action") or "", **params)
+        xbmcplugin.addDirectoryItem(self.handle, url, list_item, item.get("is_folder") is True)
+
+    def _add_discover_unavailable(self, label):
+        list_item = xbmcgui.ListItem(label=label)
+        list_item.getVideoInfoTag().setPlot(label)
+        list_item.setProperty("IsPlayable", "true")
+        url = self._discover_url("discover_unavailable")
+        xbmcplugin.addDirectoryItem(self.handle, url, list_item, False)
+
+    def _add_discover_row(self, row):
+        kind = row.get("kind")
+        title = row.get("title") if isinstance(row.get("title"), str) else ""
+        if not title:
+            return
+        if kind == "featured":
+            target = row.get("target")
+            if isinstance(target, dict):
+                self._add_discover_title(target)
+            return
+        if kind == "continue":
+            self._add_discover_folder(title, "continue_watching_menu")
+            return
+        if kind == "watchlist":
+            self._add_discover_folder(title, "watchlist_menu")
+            return
+        if kind == "unavailable":
+            self._add_discover_unavailable(title)
+            return
+        rail_id = row.get("id") if isinstance(row.get("id"), str) else ""
+        if not rail_id:
+            return
+        if kind == "rail":
+            self._add_discover_folder(title, "discover_rail", rail_id=rail_id, start="1")
+            return
+        if kind == "recommendations":
+            self._add_discover_folder(title, "discover_recommendations", rail_id=rail_id, start="1")
+            return
+        if kind == "banners":
+            self._add_discover_folder(title, "discover_banners", rail_id=rail_id)
+
+    def _add_discover_load_more(self, action, rail_id, cursor, start):
+        params = {"rail_id": rail_id, "after": cursor}
+        if isinstance(start, int) and not isinstance(start, bool) and start >= 1:
+            params["start"] = str(start)
+        self._add_discover_folder(discover.LOAD_MORE_LABEL, action, **params)
+
+    def _open_discover_page(self, loader_name, action, rail_id, after, start, numbered):
+        if not isinstance(rail_id, str) or not rail_id:
+            self.parent.show_error(discover.FAILED_MESSAGE)
+            return False
+        interface = getattr(self.parent, "angel_interface", None)
+        loader = getattr(interface, loader_name, None) if interface else None
+        if not callable(loader):
+            self.parent.show_error(discover.FAILED_MESSAGE)
+            return False
+        cursor = after if isinstance(after, str) and after else None
+        try:
+            if numbered:
+                page = loader(rail_id, after=cursor, start=_discover_start(start))
+            else:
+                page = loader(rail_id, after=cursor)
+        except Exception as exc:
+            self.log.error(f"Discover list failed ({type(exc).__name__})")
+            page = None
+        if not isinstance(page, dict) or not isinstance(page.get("items"), list):
+            self.parent.show_error(discover.FAILED_MESSAGE)
+            return False
+        xbmcplugin.setContent(self.handle, "videos")
+        for item in page["items"]:
+            if isinstance(item, dict):
+                self._add_discover_title(item)
+        cursor = page.get("end_cursor")
+        has_next = page.get("has_next") is True and isinstance(cursor, str) and bool(cursor)
+        if has_next:
+            next_start = page.get("next_start") if numbered else None
+            self._add_discover_load_more(action, rail_id, cursor, next_start)
+        xbmcplugin.endOfDirectory(self.handle)
+        return True
 
     def _guild_session_is_valid(self):
         """True only when a token is present and not expired.

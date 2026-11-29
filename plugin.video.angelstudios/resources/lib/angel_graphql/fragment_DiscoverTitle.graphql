@@ -1,0 +1,45 @@
+# A movie, series, special, episode, or season on a Discover row.
+# The catalog screens use the project slug. An episode plays by content.id.
+# A season opens by content.id. A title with no name or slug is left out.
+
+fragment DiscoverTitle on DiscoverContent {
+  __typename
+  ... on ContentDisplayable {
+    id
+    name
+    projectSlug
+  }
+  ... on ContentMovie {
+    project {
+      slug
+      projectType
+    }
+  }
+  ... on ContentSeries {
+    project {
+      slug
+      projectType
+    }
+  }
+  ... on ContentSpecial {
+    project {
+      slug
+      projectType
+    }
+  }
+  ... on ContentEpisode {
+    project {
+      slug
+      name
+      projectType
+    }
+  }
+  ... on ContentSeason {
+    seasonNumber
+    project {
+      slug
+      name
+      projectType
+    }
+  }
+}

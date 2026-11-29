@@ -77,9 +77,25 @@ class KodiUIInterface:
         """Display continue watching menu with pagination."""
         return self.menu_handler.continue_watching_menu(after)
 
-    def top_picks_menu(self):
-        """Placeholder for top picks until API support is added."""
-        return self.menu_handler.top_picks_menu()
+    def discover_menu(self):
+        """List the Discover rows Angel returns for this viewer."""
+        return self.menu_handler.discover_menu()
+
+    def discover_rail(self, rail_id, after=None, start=None):
+        """Open one Discover rail."""
+        return self.menu_handler.discover_rail(rail_id, after, start)
+
+    def discover_recommendations(self, rail_id, after=None, start=None):
+        """Open a recommendation rail, including Top Picks For You."""
+        return self.menu_handler.discover_recommendations(rail_id, after, start)
+
+    def discover_banners(self, rail_id, after=None):
+        """Open the hero banners for one Discover row."""
+        return self.menu_handler.discover_banners(rail_id, after)
+
+    def discover_unavailable(self):
+        """Tell the viewer this Discover list is not available yet."""
+        return self.menu_handler.discover_unavailable()
 
     def guild_voting_menu(self):
         """List the torches Angel is offering this viewer."""
